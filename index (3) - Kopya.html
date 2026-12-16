@@ -1,0 +1,2049 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PlanKoordinat - Akıllı Sınav & Çalışma Planlayıcı</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Özel Kaydırma Çubuğu */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #262626;
+        }
+        .dark ::-webkit-scrollbar-thumb:hover {
+            background: #404040;
+        }
+        /* Yatay Takvim Izgara Çizgileri */
+        .hour-grid-line {
+            background-image: linear-gradient(to bottom, rgba(226, 232, 240, 0.75) 1px, transparent 1px);
+            background-size: 100% 52px; /* 1 saat = 52px */
+        }
+        .dark .hour-grid-line {
+            background-image: linear-gradient(to bottom, rgba(38, 38, 38, 0.85) 1px, transparent 1px);
+        }
+        /* İnce Taralı (Hatched) Desen - Çalışma Dışı Saatler */
+        .off-hours-pattern {
+            background-color: rgba(248, 250, 252, 0.85);
+            background-image: repeating-linear-gradient(
+                -45deg,
+                transparent,
+                transparent 6px,
+                rgba(226, 232, 240, 0.45) 6px,
+                rgba(226, 232, 240, 0.45) 7px
+            );
+        }
+        .dark .off-hours-pattern {
+            background-color: rgba(10, 10, 10, 0.75);
+            background-image: repeating-linear-gradient(
+                -45deg,
+                transparent,
+                transparent 6px,
+                rgba(38, 38, 38, 0.55) 6px,
+                rgba(38, 38, 38, 0.55) 7px
+            );
+        }
+        /* Sürükle-Bırak Hedef Sütun Vurgusu */
+        .drop-target-active {
+            background-color: rgba(99, 102, 241, 0.16) !important;
+            outline: 2px dashed #6366f1;
+            outline-offset: -3px;
+        }
+        .drop-target-active * {
+            pointer-events: none;
+        }
+        .dragging-card {
+            opacity: 0.45;
+            transform: scale(0.98);
+        }
+    </style>
+</head>
+<body class="bg-slate-100/80 dark:bg-[#000000] text-slate-800 dark:text-neutral-100 font-sans lg:h-screen lg:overflow-hidden flex flex-col transition-colors duration-200">
+
+    <!-- Üst Modern Gezinme Çubuğu (Top Bar) -->
+    <header class="bg-white dark:bg-[#000000] border-b border-slate-200/90 dark:border-neutral-800 shrink-0 z-30 transition-colors">
+        <div class="px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <!-- Sol: Logo & Başlık -->
+            <div class="flex items-center gap-3">
+                <div class="bg-gradient-to-br from-indigo-600 to-violet-600 text-white p-2 rounded-xl shadow-sm shadow-indigo-200 dark:shadow-none">
+                    <i data-lucide="calendar-range" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">PlanKoordinat</h1>
+                        <span class="text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 px-2 py-0.5 rounded-full">Akıllı Zaman Motoru</span>
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-neutral-400 hidden sm:block">Meşguliyet takvimine uyumlu uzun vadeli görev & hedef planlayıcı</p>
+                </div>
+            </div>
+
+            <!-- Orta: Kompakt İstatistik Hapları (Desktop) -->
+            <div class="hidden xl:flex items-center gap-1.5 bg-slate-100/90 dark:bg-neutral-950 p-1 rounded-xl border border-slate-200/80 dark:border-neutral-800 text-xs">
+                <button type="button" id="main-nav-calendar" onclick="switchMainPage('calendar')" class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-bold bg-white dark:bg-neutral-900 text-slate-900 dark:text-white shadow-xs transition cursor-pointer">
+                    <i data-lucide="calendar-days" class="w-3.5 h-3.5 text-indigo-500"></i>
+                    <span>Koordineli Takvim</span>
+                </button>
+                <button type="button" id="main-nav-overview" onclick="switchMainPage('overview')" class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">
+                    <i data-lucide="layout-grid" class="w-3.5 h-3.5 text-emerald-500"></i>
+                    <span>Hedefler & Analiz</span>
+                    <span id="nav-badge-topics" class="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300">0</span>
+                </button>
+            </div>
+
+            <!-- Sağ: Aksiyon Butonları -->
+            <div class="flex items-center gap-2">
+                <button onclick="toggleDarkMode()" id="btn-theme-toggle" class="flex items-center justify-center p-2 text-xs font-semibold text-slate-700 dark:text-neutral-200 bg-white dark:bg-neutral-950 hover:bg-slate-50 dark:hover:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl transition cursor-pointer" title="Karanlık / Aydınlık Tema Değiştir">
+                    <i id="theme-icon" data-lucide="sun" class="w-4 h-4 text-amber-500"></i>
+                </button>
+                <button onclick="openSettingsModal()" class="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-neutral-200 bg-white dark:bg-neutral-950 hover:bg-slate-50 dark:hover:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl transition cursor-pointer">
+                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5 text-slate-500 dark:text-neutral-400"></i>
+                    <span class="hidden sm:inline">Çalışma Saatleri</span>
+                </button>
+                <button onclick="exportDataJSON()" class="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-neutral-200 bg-white dark:bg-neutral-950 hover:bg-slate-50 dark:hover:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl transition cursor-pointer" title="Verileri Yedekle (JSON)">
+                    <i data-lucide="download" class="w-3.5 h-3.5 text-indigo-500"></i>
+                    <span class="hidden md:inline">Yedekle</span>
+                </button>
+                <label class="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-neutral-200 bg-white dark:bg-neutral-950 hover:bg-slate-50 dark:hover:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl transition cursor-pointer" title="Yedekten Geri Yükle">
+                    <i data-lucide="upload" class="w-3.5 h-3.5 text-emerald-500"></i>
+                    <span class="hidden md:inline">Yükle</span>
+                    <input type="file" accept=".json" onchange="importDataJSON(event)" class="hidden">
+                </label>
+                <button onclick="loadDemoData()" class="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-neutral-200 bg-white dark:bg-neutral-950 hover:bg-slate-50 dark:hover:bg-neutral-900 border border-slate-200 dark:border-neutral-800 rounded-xl transition cursor-pointer" title="Örnek şablon yükle">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-500"></i>
+                    <span class="hidden xl:inline">Örnek</span>
+                </button>
+                <button onclick="clearAllData()" class="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50/70 dark:bg-rose-500/10 hover:bg-rose-100 dark:hover:bg-rose-500/20 border border-rose-200/80 dark:border-rose-500/30 rounded-xl transition cursor-pointer" title="Tüm verileri temizle">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+                <button onclick="autoDistributeAllTopics()" class="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 active:scale-95 rounded-xl shadow-sm shadow-indigo-200 dark:shadow-none transition cursor-pointer" title="Atanmamış tüm görevleri otomatik dağıt">
+                    <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+                    <span>Otomatik Doldur</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Uyarı / Bildirim Alanı (Toast tarzı yüzen bildirim) -->
+    <div id="notification-banner" class="hidden fixed bottom-5 right-5 z-50 max-w-md w-full px-4 sm:px-0">
+        <div id="notification-content" class="p-3.5 rounded-2xl border flex items-start justify-between gap-3 shadow-lg backdrop-blur-md">
+            <div class="flex items-start gap-2.5">
+                <i id="notification-icon" data-lucide="info" class="w-4 h-4 mt-0.5 shrink-0"></i>
+                <div id="notification-text" class="text-xs font-medium leading-relaxed"></div>
+            </div>
+            <button onclick="hideNotification()" class="text-slate-400 hover:text-slate-600 p-0.5">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- MOBİL / TABLET ANA SAYFA GEÇİŞ ÇUBUĞU -->
+    <div class="xl:hidden bg-white dark:bg-[#000000] border-b border-slate-200 dark:border-neutral-800 px-4 py-2 flex items-center justify-between gap-2 shrink-0">
+        <div class="grid grid-cols-2 gap-1 bg-slate-100 dark:bg-neutral-950 p-1 rounded-xl border border-slate-200/80 dark:border-neutral-800 w-full">
+            <button type="button" id="main-nav-calendar-mobile" onclick="switchMainPage('calendar')" class="flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-bold bg-white dark:bg-neutral-900 text-slate-900 dark:text-white shadow-xs transition cursor-pointer">
+                <i data-lucide="calendar-days" class="w-3.5 h-3.5 text-indigo-500"></i>
+                <span>Koordineli Takvim</span>
+            </button>
+            <button type="button" id="main-nav-overview-mobile" onclick="switchMainPage('overview')" class="flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-600 dark:text-neutral-400 transition cursor-pointer">
+                <i data-lucide="layout-grid" class="w-3.5 h-3.5 text-emerald-500"></i>
+                <span>Hedefler & Analiz</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- SAYFA 1: ANA ÇALIŞMA ALANI (Sol Kontrol Kenar Çubuğu + Sağ Tam Genişlik Yatay Takvim) -->
+    <div id="page-calendar" class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+        
+        <!-- SOL KENAR ÇUBUĞU (Kontrol & Veri Giriş Paneli) -->
+        <aside class="w-full lg:w-[370px] xl:w-[400px] shrink-0 bg-white dark:bg-[#000000] border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-neutral-800 flex flex-col lg:h-full overflow-hidden transition-colors">
+            
+            <!-- Mobil / Tablet Özet Şeridi -->
+            <div class="xl:hidden grid grid-cols-3 gap-2 p-3 bg-slate-50 dark:bg-[#000000] border-b border-slate-200 dark:border-neutral-800 text-center text-xs">
+                <div class="bg-white dark:bg-neutral-950 p-2 rounded-xl border border-slate-200/70 dark:border-neutral-800">
+                    <div class="text-[10px] text-slate-400 dark:text-neutral-500">Meşguliyet</div>
+                    <div id="stat-busy-count-mobile" class="font-bold text-rose-600 dark:text-rose-400">0</div>
+                </div>
+                <div class="bg-white dark:bg-neutral-950 p-2 rounded-xl border border-slate-200/70 dark:border-neutral-800">
+                    <div class="text-[10px] text-slate-400 dark:text-neutral-500">Hedef Süre</div>
+                    <div id="stat-topic-hours-mobile" class="font-bold text-indigo-600 dark:text-indigo-400">0 sa</div>
+                </div>
+                <div class="bg-white dark:bg-neutral-950 p-2 rounded-xl border border-slate-200/70 dark:border-neutral-800">
+                    <div class="text-[10px] text-slate-400 dark:text-neutral-500">Planlanan</div>
+                    <div id="stat-scheduled-hours-mobile" class="font-bold text-emerald-600 dark:text-emerald-400">0 sa</div>
+                </div>
+            </div>
+
+            <!-- Sekme Geçişi (Meşguliyet Takvimi vs Çalışılacak Konular) -->
+            <div class="p-3 bg-slate-50/70 dark:bg-[#000000] border-b border-slate-200 dark:border-neutral-800 shrink-0">
+                <div class="grid grid-cols-2 gap-1.5 bg-slate-200/70 dark:bg-neutral-950 p-1 rounded-xl border border-transparent dark:border-neutral-800">
+                    <button type="button" id="tab-btn-busy" onclick="switchSidebarTab('busy')" class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold bg-white dark:bg-neutral-900 text-slate-900 dark:text-white shadow-xs transition cursor-pointer">
+                        <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+                        <span>1. Meşguliyet & Hedef</span>
+                    </button>
+                    <button type="button" id="tab-btn-topics" onclick="switchSidebarTab('topics')" class="flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">
+                        <span class="w-2 h-2 rounded-full bg-indigo-500"></span>
+                        <span>2. Görev & Konular</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Sol Panel Kaydırılabilir İçerik -->
+            <div class="flex-1 overflow-y-auto p-4 space-y-5">
+                
+                <!-- SEKME 1: MEŞGULİYET VE HEDEF TARİHLERİ -->
+                <div id="sidebar-panel-busy" class="space-y-4">
+                    <div class="bg-slate-50/90 dark:bg-neutral-950 p-3.5 rounded-2xl border border-slate-200/80 dark:border-neutral-800">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-bold text-slate-800 dark:text-neutral-100 flex items-center gap-1.5">
+                                <i data-lucide="calendar-plus" class="w-4 h-4 text-rose-500"></i>
+                                Yeni Hedef veya Meşguliyet Ekle
+                            </span>
+                            <span class="text-[10px] font-semibold px-2 py-0.5 bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 rounded-md">Kısıt</span>
+                        </div>
+
+                        <form id="busy-form" onsubmit="addBusyItem(event)" class="space-y-2.5">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 dark:text-neutral-300 mb-1">Kayıt Türü</label>
+                                <select id="busy-type" onchange="toggleBusyTypeFields()" class="w-full text-xs bg-white dark:bg-[#000000] text-slate-800 dark:text-neutral-100 border border-slate-300 dark:border-neutral-800 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-500">
+                                    <option value="exam">🎯 Hedef / Sınav / Teslim Tarihi (Deadline)</option>
+                                    <option value="specific">⛔ Tek Seferlik Meşguliyet (Tarihli)</option>
+                                    <option value="recurring">🔁 Haftalık Tekrarlayan Meşguliyet</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 dark:text-neutral-300 mb-1">Başlık</label>
+                                <input type="text" id="busy-title" required placeholder="Örn: Vize Sınavı, Proje Teslimi, Okul..." class="w-full text-xs bg-white dark:bg-[#000000] text-slate-800 dark:text-neutral-100 border border-slate-300 dark:border-neutral-800 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-500">
+                            </div>
+
+                            <!-- Haftalık Tekrarlayan Gün Seçici -->
+                            <div id="recurring-days-container" class="hidden">
+                                <label class="block text-[11px] font-semibold text-slate-600 dark:text-neutral-300 mb-1.5">Tekrar Günleri</label>
+                                <div class="grid grid-cols-7 gap-1 text-center">
+                                    <label class="cursor-pointer"><input type="checkbox" value="1" checked class="peer sr-only recurring-day-cb"><span class="block py-1.5 text-[10px] font-bold rounded-lg border border-slate-300 dark:border-neutral-800 bg-white dark:bg-black text-slate-600 dark:text-neutral-400 peer-checked:bg-rose-600 peer-checked:text-white peer-checked:border-rose-600">Pzt</span></label>
+                                    <label class="cursor-pointer"><input type="checkbox" value="2" checked class="peer sr-only recurring-day-cb"><span class="block py-1.5 text-[10px] font-bold rounded-lg border border-slate-300 dark:border-neutral-800 bg-white dark:bg-black text-slate-600 dark:text-neutral-400 peer-checked:bg-rose-600 peer-checked:text-white peer-checked:border-rose-600">Sal</span></label>
+                                    <label class="cursor-pointer"><input type="checkbox" value="3" checked class="peer sr-only recurring-day-cb"><span class="block py-1.5 text-[10px] font-bold rounded-lg border border-slate-300 dark:border-neutral-800 bg-white dark:bg-black text-slate-600 dark:text-neutral-400 peer-checked:bg-rose-600 peer-checked:text-white peer-checked:border-rose-600">Çar</span></label>
+                                    <label class="cursor-pointer"><input type="checkbox" value="4" checked class="peer sr-only recurring-day-cb"><span class="block py-1.5 text-[10px] font-bold rounded-lg border border-slate-300 dark:border-neutral-800 bg-white dark:bg-black text-slate-600 dark:text-neutral-400 peer-checked:bg-rose-600 peer-checked:text-white peer-checked:border-rose-600">Per</span></label>
+                                    <label class="cursor-pointer"><input type="checkbox" value="5" checked class="peer sr-only recurring-day-cb"><span class="block py-1.5 text-[10px] font-bold rounded-lg border border-slate-300 dark:border-neutral-800 bg-white dark:bg-black text-slate-600 dark:text-neutral-400 peer-checked:bg-rose-600 peer-checked:text-white peer-checked:border-rose-600">Cum</span></label>
+                                    <label class="cursor-pointer"><input type="checkbox" value="6" class="peer sr-only recurring-day-cb"><span class="block py-1.5 text-[10px] font-bold rounded-lg border border-slate-300 dark:border-neutral-800 bg-white dark:bg-black text-slate-600 dark:text-neutral-400 peer-checked:bg-rose-600 peer-checked:text-white peer-checked:border-rose-600">Cmt</span></label>
+                                    <label class="cursor-pointer"><input type="checkbox" value="0" class="peer sr-only recurring-day-cb"><span class="block py-1.5 text-[10px] font-bold rounded-lg border border-slate-300 dark:border-neutral-800 bg-white dark:bg-black text-slate-600 dark:text-neutral-400 peer-checked:bg-rose-600 peer-checked:text-white peer-checked:border-rose-600">Paz</span></label>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-3 gap-2">
+                                <div id="busy-date-container" class="col-span-3 sm:col-span-1">
+                                    <label class="block text-[11px] font-semibold text-slate-600 dark:text-neutral-300 mb-1">Tarih</label>
+                                    <input type="date" id="busy-date" class="w-full text-xs bg-white dark:bg-[#000000] text-slate-800 dark:text-neutral-100 border border-slate-300 dark:border-neutral-800 rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-rose-500 dark:[color-scheme:dark]">
+                                </div>
+                                <div class="col-span-1" id="busy-start-container">
+                                    <label class="block text-[11px] font-semibold text-slate-600 dark:text-neutral-300 mb-1">Başlangıç</label>
+                                    <input type="time" id="busy-start" value="09:00" required class="w-full text-xs bg-white dark:bg-[#000000] text-slate-800 dark:text-neutral-100 border border-slate-300 dark:border-neutral-800 rounded-xl px-2 py-2 focus:outline-none focus:ring-2 focus:ring-rose-500 dark:[color-scheme:dark]">
+                                </div>
+                                <div class="col-span-1" id="busy-end-container">
+                                    <label class="block text-[11px] font-semibold text-slate-600 dark:text-neutral-300 mb-1">Bitiş</label>
+                                    <input type="time" id="busy-end" value="12:00" required class="w-full text-xs bg-white dark:bg-[#000000] text-slate-800 dark:text-neutral-100 border border-slate-300 dark:border-neutral-800 rounded-xl px-2 py-2 focus:outline-none focus:ring-2 focus:ring-rose-500 dark:[color-scheme:dark]">
+                                </div>
+                            </div>
+
+                            <div id="exam-note" class="text-[11px] text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/25 px-2.5 py-2 rounded-xl flex items-start gap-1.5">
+                                <i data-lucide="info" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i>
+                                <span>Bu hedefe bağlı görevler, belirlenen son tarihten <b>önceki</b> müsait saatlere dağıtılır.</span>
+                            </div>
+
+                            <button type="submit" class="w-full py-2.5 px-4 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer">
+                                <i data-lucide="plus" class="w-4 h-4"></i>
+                                <span>Takvime Ekle</span>
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Kayıtlı Hedef & Meşguliyetler -->
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <h3 class="text-xs font-bold text-slate-700 dark:text-neutral-400 uppercase tracking-wider">Aktif Hedef & Meşguliyetler</h3>
+                        </div>
+                        <div class="space-y-2" id="busy-list">
+                            <!-- JS ile doldurulacak -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SEKME 2: GÖREV VE ÇALIŞILACAK KONULAR -->
+                <div id="sidebar-panel-topics" class="hidden space-y-4">
+                    <div class="bg-slate-50/90 dark:bg-neutral-950 p-3.5 rounded-2xl border border-slate-200/80 dark:border-neutral-800">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-bold text-slate-800 dark:text-neutral-100 flex items-center gap-1.5">
+                                <i data-lucide="book-plus" class="w-4 h-4 text-indigo-500"></i>
+                                Yeni Görev / Konu Ekle
+                            </span>
+                            <span class="text-[10px] font-semibold px-2 py-0.5 bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 rounded-md">Görev Havuzu</span>
+                        </div>
+
+                        <form id="topic-form" onsubmit="addTopicItem(event)" class="space-y-2.5">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 dark:text-neutral-300 mb-1">Bağlı Olduğu Hedef / Kategori</label>
+                                <select id="topic-exam-select" class="w-full text-xs bg-white dark:bg-[#000000] text-slate-800 dark:text-neutral-100 border border-slate-300 dark:border-neutral-800 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <!-- JS ile hedefler doldurulacak -->
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 dark:text-neutral-300 mb-1">Görev / Konu Başlığı</label>
+                                <input type="text" id="topic-name" required placeholder="Örn: Algoritma Analizi, Rapor Yazımı..." class="w-full text-xs bg-white dark:bg-[#000000] text-slate-800 dark:text-neutral-100 border border-slate-300 dark:border-neutral-800 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 dark:text-neutral-300 mb-1">Tahmini Süre</label>
+                                    <select id="topic-hours" class="w-full text-xs bg-white dark:bg-[#000000] text-slate-800 dark:text-neutral-100 border border-slate-300 dark:border-neutral-800 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                        <option value="0.5">30 Dakika</option>
+                                        <option value="1">1 Saat</option>
+                                        <option value="1.5">1.5 Saat</option>
+                                        <option value="2" selected>2 Saat</option>
+                                        <option value="3">3 Saat</option>
+                                        <option value="4">4 Saat</option>
+                                        <option value="5">5 Saat</option>
+                                        <option value="6">6 Saat</option>
+                                        <option value="8">8 Saat</option>
+                                        <option value="10">10 Saat</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 dark:text-neutral-300 mb-1">Öncelik</label>
+                                    <select id="topic-priority" class="w-full text-xs bg-white dark:bg-[#000000] text-slate-800 dark:text-neutral-100 border border-slate-300 dark:border-neutral-800 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                        <option value="high">Yüksek Öncelik</option>
+                                        <option value="medium" selected>Normal</option>
+                                        <option value="low">Düşük</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-[11px] font-semibold text-slate-600 dark:text-neutral-300 mb-1">Hangi Güne Yerleşsin?</label>
+                                <select id="topic-target-day" class="w-full text-xs bg-white dark:bg-[#000000] text-slate-800 dark:text-neutral-100 border border-slate-300 dark:border-neutral-800 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <!-- JS ile günler doldurulacak -->
+                                </select>
+                            </div>
+
+                            <button type="submit" class="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer">
+                                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                                <span>Görevi Ekle</span>
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Eklenen Görevler Listesi -->
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <h3 class="text-xs font-bold text-slate-700 dark:text-neutral-400 uppercase tracking-wider">Görev Havuzu (Sürükle & Bırak)</h3>
+                            <span class="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold">Takvime sürükle →</span>
+                        </div>
+                        <div class="space-y-2" id="topic-list">
+                            <!-- JS ile doldurulacak -->
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </aside>
+
+        <!-- SAĞ ANA ALAN: YATAY KOORDİNELİ ÇALIŞMA TAKVİMİ (Çizimdeki geniş alan) -->
+        <main class="flex-1 flex flex-col min-w-0 bg-slate-50 dark:bg-[#000000] overflow-hidden transition-colors">
+            
+            <!-- Takvim Üst Araç Çubuğu -->
+            <div class="bg-white dark:bg-[#000000] border-b border-slate-200 dark:border-neutral-800 px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3 shrink-0 transition-colors">
+                <div class="flex items-center gap-2.5">
+                    <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white">Yatay Koordineli Çalışma Takvimi</h2>
+                    <span id="calendar-range-badge" class="text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 px-2.5 py-0.5 rounded-full border border-indigo-200/70 dark:border-indigo-500/30">10 Günlük Dönem</span>
+                </div>
+
+                <!-- Sağ Kontroller -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- Görünüm Modu -->
+                    <div class="inline-flex rounded-xl bg-slate-100 dark:bg-neutral-950 p-1 border border-slate-200/80 dark:border-neutral-800">
+                        <button type="button" id="btn-view-all" onclick="setCalendarViewMode('all')" class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-white dark:bg-neutral-900 text-slate-900 dark:text-white shadow-xs transition cursor-pointer">
+                            Tüm Günler
+                        </button>
+                        <button type="button" id="btn-view-week" onclick="setCalendarViewMode('week')" class="px-2.5 py-1 text-xs font-semibold rounded-lg text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer">
+                            7 Günlük Hafta
+                        </button>
+                    </div>
+
+                    <!-- Yatay Kaydırma / Hafta Geçişi -->
+                    <div class="flex items-center gap-0.5 bg-slate-100 dark:bg-neutral-950 p-1 rounded-xl border border-slate-200/80 dark:border-neutral-800">
+                        <button type="button" onclick="navigateCalendar(-1)" class="p-1 text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-neutral-900 rounded-lg transition cursor-pointer" title="Önceki Günler">
+                            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                        </button>
+                        <button type="button" onclick="goToToday()" class="px-2 py-1 text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:bg-white dark:hover:bg-neutral-900 rounded-lg transition cursor-pointer">
+                            Bugün
+                        </button>
+                        <button type="button" onclick="navigateCalendar(1)" class="p-1 text-slate-600 dark:text-neutral-300 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-neutral-900 rounded-lg transition cursor-pointer" title="Sonraki Günler">
+                            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <!-- Başlangıç Tarihi -->
+                    <div class="flex items-center gap-1.5 bg-slate-100 dark:bg-neutral-950 px-2.5 py-1 rounded-xl border border-slate-200/80 dark:border-neutral-800">
+                        <i data-lucide="calendar" class="w-3.5 h-3.5 text-slate-500 dark:text-neutral-400"></i>
+                        <input type="date" id="plan-start-date" onchange="updateStartDate(this.value)" class="bg-transparent text-xs font-semibold text-slate-800 dark:text-neutral-100 focus:outline-none dark:[color-scheme:dark]">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Renk Açıklamaları (Legend) -->
+            <div class="bg-slate-50/90 dark:bg-[#000000] border-b border-slate-200 dark:border-neutral-800 px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0 transition-colors">
+                <div class="flex flex-wrap items-center gap-4">
+                    <span class="flex items-center gap-1.5 font-medium text-slate-600 dark:text-neutral-300">
+                        <span class="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block"></span> Hedef / Son Tarih
+                    </span>
+                    <span class="flex items-center gap-1.5 font-medium text-slate-600 dark:text-neutral-300">
+                        <span class="w-2.5 h-2.5 rounded-xs bg-amber-400 inline-block"></span> Meşguliyet (Bloke)
+                    </span>
+                    <span class="flex items-center gap-1.5 font-medium text-slate-600 dark:text-neutral-300">
+                        <span class="w-2.5 h-2.5 rounded-xs bg-indigo-500 inline-block"></span> Planlanan Görev
+                    </span>
+                    <span class="flex items-center gap-1.5 font-medium text-slate-600 dark:text-neutral-300">
+                        <span class="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block"></span> Tamamlandı
+                    </span>
+                </div>
+                <span class="text-slate-400 dark:text-neutral-500 hidden sm:flex items-center gap-1">
+                    <i data-lucide="grip-vertical" class="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400"></i>
+                    Sol listeden konuyu güne sürükle • Kutuya tıkla: tamamlandı
+                </span>
+            </div>
+
+            <!-- YATAY TAKVİM MATRİSİ (Solda Sabit Saat Ekseni + Sağda Yatay Gün Sütunları) -->
+            <div id="horizontal-calendar-wrapper" class="flex-1 overflow-auto relative bg-white dark:bg-[#000000] transition-colors">
+                <div id="calendar-timeline" class="min-w-max">
+                    <!-- JS ile Yatay Takvim Matrisi oluşturulacak -->
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- SAYFA 2: HEDEFLER, RUTİNLER & İLERLEME ANALİZİ (Geniş Yönetim Görünümü) -->
+    <div id="page-overview" class="hidden flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-slate-50 dark:bg-[#000000] transition-colors">
+        <div class="max-w-7xl mx-auto space-y-6">
+            
+            <!-- Üst Özet Metrik Kartları -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white dark:bg-neutral-950 p-4 rounded-2xl border border-slate-200 dark:border-neutral-800 flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-medium text-slate-500 dark:text-neutral-400">Aktif Hedef / Sınav</div>
+                        <div id="ov-stat-exams" class="text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">0</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400">
+                        <i data-lucide="target" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="bg-white dark:bg-neutral-950 p-4 rounded-2xl border border-slate-200 dark:border-neutral-800 flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-medium text-slate-500 dark:text-neutral-400">Haftalık / Özel Meşguliyet</div>
+                        <div id="ov-stat-busy" class="text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-1">0</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                        <i data-lucide="calendar-off" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="bg-white dark:bg-neutral-950 p-4 rounded-2xl border border-slate-200 dark:border-neutral-800 flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-medium text-slate-500 dark:text-neutral-400">Planlanan Toplam Süre</div>
+                        <div id="ov-stat-hours" class="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-1">0 Saat</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                        <i data-lucide="clock" class="w-5 h-5"></i>
+                    </div>
+                </div>
+                <div class="bg-white dark:bg-neutral-950 p-4 rounded-2xl border border-slate-200 dark:border-neutral-800 flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-medium text-slate-500 dark:text-neutral-400">Tamamlanma Oranı</div>
+                        <div id="ov-stat-completion" class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">%0</div>
+                    </div>
+                    <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                        <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Hedef Bazlı İlerleme Kartları -->
+            <section class="bg-white dark:bg-neutral-950 rounded-2xl border border-slate-200 dark:border-neutral-800 p-5">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            <i data-lucide="flag" class="w-4 h-4 text-rose-500"></i>
+                            Hedef & Teslim Tarihi İlerleme Durumu
+                        </h3>
+                        <p class="text-xs text-slate-500 dark:text-neutral-400 mt-0.5">Her hedefe bağlı görevlerin takvime yerleşme ve tamamlanma durumu</p>
+                    </div>
+                    <button onclick="switchMainPage('calendar'); switchSidebarTab('busy');" class="px-3 py-1.5 text-xs font-semibold bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-200/70 dark:border-rose-500/30 rounded-xl hover:bg-rose-100 dark:hover:bg-rose-500/20 transition cursor-pointer">
+                        + Yeni Hedef Ekle
+                    </button>
+                </div>
+                <div id="overview-goals-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <!-- JS ile doldurulacak -->
+                </div>
+            </section>
+
+            <!-- Alt 2 Sütun: Haftalık Meşguliyet Tablosu & Görev Havuzu -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <section class="bg-white dark:bg-neutral-950 rounded-2xl border border-slate-200 dark:border-neutral-800 p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            <i data-lucide="repeat" class="w-4 h-4 text-amber-500"></i>
+                            Kayıtlı Meşguliyet & Rutinler
+                        </h3>
+                        <button onclick="switchMainPage('calendar'); switchSidebarTab('busy');" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">Düzenle →</button>
+                    </div>
+                    <div id="overview-busy-table" class="space-y-2.5">
+                        <!-- JS ile doldurulacak -->
+                    </div>
+                </section>
+
+                <section class="bg-white dark:bg-neutral-950 rounded-2xl border border-slate-200 dark:border-neutral-800 p-5">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            <i data-lucide="list-checks" class="w-4 h-4 text-indigo-500"></i>
+                            Tüm Görev & Konu Havuzu
+                        </h3>
+                        <button onclick="switchMainPage('calendar'); switchSidebarTab('topics');" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">+ Görev Ekle →</button>
+                    </div>
+                    <div id="overview-topics-table" class="space-y-2.5">
+                        <!-- JS ile doldurulacak -->
+                    </div>
+                </section>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Çalışma Saatleri Ayar Modalı -->
+    <div id="settings-modal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white dark:bg-[#000000] rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 dark:border-neutral-800">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <i data-lucide="sliders" class="w-5 h-5 text-indigo-600 dark:text-indigo-400"></i>
+                    Günlük Çalışma Tercihleri
+                </h3>
+                <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-neutral-200 p-1 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-4">
+                <p class="text-xs text-slate-500 dark:text-neutral-400">Sistem belirlediğin saat aralığındaki meşguliyet dışındaki <b>tüm müsait zamanı</b> kullanır. Kota sınırı yoktur; her 90 dk dersten sonra <b>15 dk mola</b>, her 2 oturumda bir <b>45 dk uzun dinlenme</b> otomatik yerleştirilir.</p>
+                
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">En Erken Başlangıç</label>
+                        <input type="time" id="pref-start-time" value="09:00" class="w-full text-sm bg-white dark:bg-neutral-950 text-slate-800 dark:text-neutral-100 border border-slate-300 dark:border-neutral-800 rounded-xl px-3 py-2 dark:[color-scheme:dark]">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">En Geç Bitiş</label>
+                        <input type="time" id="pref-end-time" value="20:00" class="w-full text-sm bg-white dark:bg-neutral-950 text-slate-800 dark:text-neutral-100 border border-slate-300 dark:border-neutral-800 rounded-xl px-3 py-2 dark:[color-scheme:dark]">
+                    </div>
+                </div>
+
+                <div class="p-3 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-800/60 text-xs text-indigo-900 dark:text-indigo-200 space-y-1">
+                    <div class="font-bold flex items-center gap-1.5">
+                        <i data-lucide="brain-circuit" class="w-4 h-4 text-indigo-600 dark:text-indigo-400"></i>
+                        Otomatik Verimlilik & Mola Dengesi Aktif
+                    </div>
+                    <p class="text-[11px] opacity-85 leading-relaxed">• 90 dk Odaklanma + 15 dk Kısa Mola<br>• 2 Oturum (3 Saat) Sonrası 45 dk Uzun Mola<br>• Sınav öncesi haftayı tam kapasite doldurma</p>
+                </div>
+
+                <div class="pt-2 flex justify-end gap-2">
+                    <button onclick="closeSettingsModal()" class="px-4 py-2 text-sm font-medium text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-900 rounded-xl">İptal</button>
+                    <button onclick="saveSettings()" class="px-4 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl">Kaydet ve Yeniden Planla</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function getTodayStr() {
+            const now = new Date();
+            const year = now.getFullYear();
+            const month = String(now.getMonth() + 1).padStart(2, '0');
+            const day = String(now.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        // --- UYGULAMA DURUMU (STATE) ---
+        let state = {
+            darkMode: true,          // Varsayılan Karanlık Tema
+            activePage: 'calendar',  // 'calendar' veya 'overview'
+            startDate: getTodayStr(),// Dinamik olarak bugünden başlar
+            viewMode: 'all',         // 'all' veya 'week'
+            weekOffset: 0,
+            activeSidebarTab: 'busy',
+            settings: {
+                dayStart: '09:00',
+                dayEnd: '20:00'
+            },
+            busyItems: [],
+            topics: [],
+            scheduledBlocks: []
+        };
+
+        // --- BAŞLANGIÇ ---
+        window.onload = function() {
+            const saved = localStorage.getItem('plankoordinat_v3');
+            if (saved) {
+                try {
+                    const parsed = JSON.parse(saved);
+                    state = {
+                        ...state,
+                        ...parsed,
+                        settings: {
+                            dayStart: parsed.settings?.dayStart || '09:00',
+                            dayEnd: parsed.settings?.dayEnd || '20:00'
+                        }
+                    };
+                    applyTheme();
+                    syncUIWithState();
+                } catch (e) {
+                    applyTheme();
+                    loadDemoData(false);
+                }
+            } else {
+                applyTheme();
+                loadDemoData(false);
+            }
+        };
+
+        function applyTheme() {
+            const html = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            if (state.darkMode) {
+                html.classList.add('dark');
+                if (icon) {
+                    icon.setAttribute('data-lucide', 'sun');
+                    icon.className = 'w-4 h-4 text-amber-400';
+                }
+            } else {
+                html.classList.remove('dark');
+                if (icon) {
+                    icon.setAttribute('data-lucide', 'moon');
+                    icon.className = 'w-4 h-4 text-slate-600';
+                }
+            }
+            lucide.createIcons();
+        }
+
+        function toggleDarkMode() {
+            state.darkMode = !state.darkMode;
+            saveState();
+            applyTheme();
+        }
+
+        function saveState() {
+            localStorage.setItem('plankoordinat_v3', JSON.stringify(state));
+        }
+
+        function exportDataJSON() {
+            const dataStr = JSON.stringify(state, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `plankoordinat-yedek-${getTodayStr()}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showNotification('Tüm plan ve meşguliyet verilerin JSON dosyası olarak indirildi.', 'success');
+        }
+
+        function importDataJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (imported && Array.isArray(imported.busyItems) && Array.isArray(imported.topics)) {
+                        state = { ...state, ...imported };
+                        saveState();
+                        applyTheme();
+                        syncUIWithState();
+                        showNotification('Yedek dosyası başarıyla yüklendi.', 'success');
+                    } else {
+                        showNotification('Geçersiz yedek dosyası formatı.', 'error');
+                    }
+                } catch (err) {
+                    showNotification('Dosya okunurken hata oluştu.', 'error');
+                }
+                event.target.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        function loadDemoData(notify = true) {
+            const baseDate = getTodayStr();
+            state.startDate = baseDate;
+            state.weekOffset = 0;
+            state.busyItems = [
+                { id: 'b1', type: 'recurring', title: 'Okul / Mesai Rutini', date: '', daysOfWeek: [1, 2, 3, 4, 5], startTime: '09:00', endTime: '15:00' },
+                { id: 'b2', type: 'exam', title: '1. Dönem Hedefi / Sınav', date: addDays(baseDate, 7), startTime: '10:00', endTime: '12:00' },
+                { id: 'b3', type: 'exam', title: '2. Proje / Sınav Teslimi', date: addDays(baseDate, 10), startTime: '14:00', endTime: '16:00' }
+            ];
+            state.topics = [
+                { id: 't1', examId: 'b2', examTitle: '1. Dönem Hedefi / Sınav', name: 'Temel Konu Analizi', hours: 3, priority: 'high', assignedDate: baseDate },
+                { id: 't2', examId: 'b2', examTitle: '1. Dönem Hedefi / Sınav', name: 'Uygulama & Soru Çözümü', hours: 3, priority: 'high', assignedDate: addDays(baseDate, 1) },
+                { id: 't3', examId: 'b3', examTitle: '2. Proje / Sınav Teslimi', name: 'Araştırma & Taslak Hazırlığı', hours: 3, priority: 'medium', assignedDate: addDays(baseDate, 2) },
+                { id: 't4', examId: 'b3', examTitle: '2. Proje / Sınav Teslimi', name: 'Son Kontrol & Tekrar', hours: 2, priority: 'medium', assignedDate: '' }
+            ];
+            rebuildScheduleFromAssignments(false);
+            syncUIWithState();
+            if (notify) showNotification('Örnek şablon yüklendi. Atanmamış görevleri istediğin güne sürükleyebilirsin.', 'info');
+        }
+
+        function clearAllData() {
+            state.busyItems = [];
+            state.topics = [];
+            state.scheduledBlocks = [];
+            saveState();
+            syncUIWithState();
+            showNotification('Tüm veriler temizlendi.', 'info');
+        }
+
+        // --- ARAYÜZ GÜNCELLEME ---
+        function syncUIWithState() {
+            document.getElementById('plan-start-date').value = state.startDate;
+            document.getElementById('busy-date').value = addDays(state.startDate, 7);
+            document.getElementById('pref-start-time').value = state.settings.dayStart;
+            document.getElementById('pref-end-time').value = state.settings.dayEnd;
+
+            switchMainPage(state.activePage || 'calendar', false);
+            switchSidebarTab(state.activeSidebarTab, false);
+            updateViewModeButtons();
+            renderBusyList();
+            updateExamDropdown();
+            updateTargetDayDropdown();
+            renderTopicList();
+            renderCalendarTimeline();
+            renderOverviewPage();
+            updateStats();
+            lucide.createIcons();
+        }
+
+        function switchMainPage(page, save = true) {
+            state.activePage = page;
+            if (save) saveState();
+
+            const pageCal = document.getElementById('page-calendar');
+            const pageOv = document.getElementById('page-overview');
+            const navCal = document.getElementById('main-nav-calendar');
+            const navOv = document.getElementById('main-nav-overview');
+            const navCalMob = document.getElementById('main-nav-calendar-mobile');
+            const navOvMob = document.getElementById('main-nav-overview-mobile');
+
+            const activeDesk = 'flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-bold bg-white dark:bg-neutral-900 text-slate-900 dark:text-white shadow-xs transition cursor-pointer';
+            const inactiveDesk = 'flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer';
+            const activeMob = 'flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-bold bg-white dark:bg-neutral-900 text-slate-900 dark:text-white shadow-xs transition cursor-pointer';
+            const inactiveMob = 'flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-600 dark:text-neutral-400 transition cursor-pointer';
+
+            if (page === 'overview') {
+                pageCal.classList.add('hidden');
+                pageOv.classList.remove('hidden');
+                if (navOv) navOv.className = activeDesk;
+                if (navCal) navCal.className = inactiveDesk;
+                if (navOvMob) navOvMob.className = activeMob;
+                if (navCalMob) navCalMob.className = inactiveMob;
+                renderOverviewPage();
+                lucide.createIcons();
+            } else {
+                pageOv.classList.add('hidden');
+                pageCal.classList.remove('hidden');
+                if (navCal) navCal.className = activeDesk;
+                if (navOv) navOv.className = inactiveDesk;
+                if (navCalMob) navCalMob.className = activeMob;
+                if (navOvMob) navOvMob.className = inactiveMob;
+            }
+        }
+
+        function switchSidebarTab(tab, save = true) {
+            state.activeSidebarTab = tab;
+            if (save) saveState();
+
+            const btnBusy = document.getElementById('tab-btn-busy');
+            const btnTopics = document.getElementById('tab-btn-topics');
+            const panelBusy = document.getElementById('sidebar-panel-busy');
+            const panelTopics = document.getElementById('sidebar-panel-topics');
+
+            if (tab === 'busy') {
+                btnBusy.className = 'flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold bg-white dark:bg-neutral-900 text-slate-900 dark:text-white shadow-xs transition cursor-pointer';
+                btnTopics.className = 'flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer';
+                panelBusy.classList.remove('hidden');
+                panelTopics.classList.add('hidden');
+            } else {
+                btnTopics.className = 'flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold bg-white dark:bg-neutral-900 text-slate-900 dark:text-white shadow-xs transition cursor-pointer';
+                btnBusy.className = 'flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer';
+                panelTopics.classList.remove('hidden');
+                panelBusy.classList.add('hidden');
+            }
+        }
+
+        // --- MEŞGULİYET & SINAV İŞLEMLERİ ---
+        function toggleBusyTypeFields() {
+            const type = document.getElementById('busy-type').value;
+            const dateContainer = document.getElementById('busy-date-container');
+            const recurringContainer = document.getElementById('recurring-days-container');
+            const startContainer = document.getElementById('busy-start-container');
+            const endContainer = document.getElementById('busy-end-container');
+            const examNote = document.getElementById('exam-note');
+
+            if (type === 'recurring') {
+                dateContainer.classList.add('hidden');
+                recurringContainer.classList.remove('hidden');
+                startContainer.className = 'col-span-3 sm:col-span-1';
+                endContainer.className = 'col-span-3 sm:col-span-2';
+            } else {
+                dateContainer.classList.remove('hidden');
+                recurringContainer.classList.add('hidden');
+                startContainer.className = 'col-span-1';
+                endContainer.className = 'col-span-1';
+            }
+
+            if (type === 'exam') {
+                examNote.classList.remove('hidden');
+            } else {
+                examNote.classList.add('hidden');
+            }
+        }
+
+        function isBusyOnDate(item, dateStr) {
+            if (item.type !== 'recurring') {
+                return item.date === dateStr;
+            }
+            const allowedDays = Array.isArray(item.daysOfWeek) ? item.daysOfWeek : [0, 1, 2, 3, 4, 5, 6];
+            const dayOfWeek = new Date(dateStr + 'T00:00:00').getDay();
+            return allowedDays.includes(dayOfWeek);
+        }
+
+        function addBusyItem(event) {
+            event.preventDefault();
+            const type = document.getElementById('busy-type').value;
+            const title = document.getElementById('busy-title').value.trim();
+            const date = document.getElementById('busy-date').value;
+            const startTime = document.getElementById('busy-start').value;
+            const endTime = document.getElementById('busy-end').value;
+
+            if (!title || !startTime || !endTime) return;
+            if (type !== 'recurring' && !date) {
+                showNotification('Lütfen bir tarih seçin.', 'warning');
+                return;
+            }
+            if (timeToMinutes(endTime) <= timeToMinutes(startTime)) {
+                showNotification('Bitiş saati başlangıç saatinden sonra olmalıdır.', 'warning');
+                return;
+            }
+
+            let daysOfWeek = [0, 1, 2, 3, 4, 5, 6];
+            if (type === 'recurring') {
+                daysOfWeek = Array.from(document.querySelectorAll('.recurring-day-cb:checked')).map(cb => Number(cb.value));
+                if (daysOfWeek.length === 0) {
+                    showNotification('Tekrarlayan meşguliyet için en az bir gün seçin.', 'warning');
+                    return;
+                }
+            }
+
+            const newItem = {
+                id: 'b_' + Date.now(),
+                type,
+                title,
+                date: type === 'recurring' ? '' : date,
+                daysOfWeek,
+                startTime,
+                endTime
+            };
+
+            state.busyItems.push(newItem);
+            document.getElementById('busy-title').value = '';
+            rebuildScheduleFromAssignments(false);
+            syncUIWithState();
+            showNotification(`"${title}" takvime eklendi ve günlük saatler güncellendi.`, 'success');
+        }
+
+        function removeBusyItem(id) {
+            state.busyItems = state.busyItems.filter(item => item.id !== id);
+            rebuildScheduleFromAssignments(false);
+            syncUIWithState();
+            showNotification('Kayıt silindi ve günlük saatler yeniden hesaplandı.', 'info');
+        }
+
+        function renderBusyList() {
+            const listEl = document.getElementById('busy-list');
+            if (state.busyItems.length === 0) {
+                listEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 dark:text-neutral-500 border border-dashed border-slate-200 dark:border-neutral-800 rounded-xl">Henüz hedef veya meşguliyet eklenmedi.</div>`;
+                return;
+            }
+
+            const dayNamesShort = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+
+            listEl.innerHTML = state.busyItems.map(item => {
+                let badgeClass = 'bg-amber-50 dark:bg-amber-500/10 text-amber-800 dark:text-amber-300 border-amber-200/80 dark:border-amber-500/25';
+                let iconName = 'ban';
+                let subText = '';
+
+                if (item.type === 'recurring') {
+                    const daysLabel = Array.isArray(item.daysOfWeek) && item.daysOfWeek.length < 7
+                        ? item.daysOfWeek.map(d => dayNamesShort[d]).join(', ')
+                        : 'Her Gün';
+                    subText = `${daysLabel} • ${item.startTime} - ${item.endTime}`;
+                } else {
+                    subText = `${formatDateTurkish(item.date)} • ${item.startTime} - ${item.endTime}`;
+                }
+
+                if (item.type === 'exam') {
+                    badgeClass = 'bg-rose-50 dark:bg-rose-500/10 text-rose-800 dark:text-rose-300 border-rose-200/80 dark:border-rose-500/25';
+                    iconName = 'target';
+                }
+
+                return `
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border ${badgeClass} text-xs transition hover:shadow-xs">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="p-1.5 bg-white/80 dark:bg-[#000000] rounded-lg shrink-0">
+                                <i data-lucide="${iconName}" class="w-3.5 h-3.5"></i>
+                            </div>
+                            <div class="truncate">
+                                <div class="font-bold truncate">${item.title}</div>
+                                <div class="text-[11px] opacity-80">${subText}</div>
+                            </div>
+                        </div>
+                        <button onclick="removeBusyItem('${item.id}')" class="p-1.5 hover:bg-white/60 dark:hover:bg-neutral-900 rounded-lg shrink-0 transition cursor-pointer" title="Sil">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- KONULAR & HEDEF DERSLER ---
+        function updateExamDropdown() {
+            const select = document.getElementById('topic-exam-select');
+            const exams = state.busyItems.filter(b => b.type === 'exam');
+
+            if (exams.length === 0) {
+                select.innerHTML = `<option value="general">Genel Çalışma (Sınav Tarihi Yok)</option>`;
+            } else {
+                select.innerHTML = exams.map(ex =>
+                    `<option value="${ex.id}">${ex.title} (${formatDateTurkish(ex.date)})</option>`
+                ).join('') + `<option value="general">Genel Çalışma</option>`;
+            }
+        }
+
+        function updateTargetDayDropdown() {
+            const select = document.getElementById('topic-target-day');
+            if (!select) return;
+            const totalDays = getPlanningHorizonDays();
+            let optionsHtml = `<option value="">📌 Havuzda Beklet (Sonra Sürükle-Bırak Yapacağım)</option>`;
+            for (let i = 0; i < totalDays; i++) {
+                const d = addDays(state.startDate, i);
+                optionsHtml += `<option value="${d}">${formatDateTurkish(d)}</option>`;
+            }
+            select.innerHTML = optionsHtml;
+        }
+
+        function addTopicItem(event) {
+            event.preventDefault();
+            const examId = document.getElementById('topic-exam-select').value;
+            const name = document.getElementById('topic-name').value.trim();
+            const hours = parseFloat(document.getElementById('topic-hours').value);
+            const priority = document.getElementById('topic-priority').value;
+            const assignedDate = document.getElementById('topic-target-day').value || '';
+
+            if (!name) return;
+
+            const examObj = state.busyItems.find(b => b.id === examId);
+            const examTitle = examObj ? examObj.title : 'Genel Çalışma';
+
+            state.topics.push({
+                id: 't_' + Date.now(),
+                examId,
+                examTitle,
+                name,
+                hours,
+                priority,
+                assignedDate
+            });
+
+            document.getElementById('topic-name').value = '';
+            rebuildScheduleFromAssignments(Boolean(assignedDate));
+            syncUIWithState();
+            if (!assignedDate) {
+                showNotification(`"${name}" görev havuzuna eklendi. Takvimde istediğin güne sürükleyebilirsin.`, 'info');
+            }
+        }
+
+        function assignTopicToDate(topicId, dateStr) {
+            const topic = state.topics.find(t => t.id === topicId);
+            if (!topic) return;
+
+            if (dateStr) {
+                const exam = state.busyItems.find(b => b.id === topic.examId && b.type === 'exam');
+                if (exam && dateStr >= exam.date) {
+                    showNotification(`Uyarı: Seçilen gün (${formatDateTurkish(dateStr)}), "${exam.title}" hedef tarihinden (${formatDateTurkish(exam.date)}) önce değil!`, 'warning');
+                }
+            }
+
+            topic.assignedDate = dateStr || '';
+            rebuildScheduleFromAssignments(true);
+            syncUIWithState();
+        }
+
+        function removeTopicItem(id) {
+            state.topics = state.topics.filter(t => t.id !== id);
+            rebuildScheduleFromAssignments(false);
+            syncUIWithState();
+        }
+
+        function renderTopicList() {
+            const listEl = document.getElementById('topic-list');
+            if (state.topics.length === 0) {
+                listEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 dark:text-neutral-500 border border-dashed border-slate-200 dark:border-neutral-800 rounded-xl">Henüz çalışılacak konu eklenmedi.</div>`;
+                return;
+            }
+
+            const totalDays = getPlanningHorizonDays();
+            const dayOptions = [];
+            for (let i = 0; i < totalDays; i++) {
+                dayOptions.push(addDays(state.startDate, i));
+            }
+
+            const priorityBadge = {
+                high: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300">Yüksek</span>',
+                medium: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300">Normal</span>',
+                low: '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-200 dark:bg-neutral-800 text-slate-700 dark:text-neutral-300">Düşük</span>'
+            };
+
+            // Önce atanmamış (havuzdaki) konuları üstte göster
+            const sortedTopics = [...state.topics].sort((a, b) => {
+                if (!a.assignedDate && b.assignedDate) return -1;
+                if (a.assignedDate && !b.assignedDate) return 1;
+                return 0;
+            });
+
+            listEl.innerHTML = sortedTopics.map(t => {
+                const isAssigned = Boolean(t.assignedDate);
+                const cardBorder = isAssigned
+                    ? 'bg-emerald-50/40 dark:bg-emerald-950/20 border-emerald-200/80 dark:border-emerald-800/50'
+                    : 'bg-slate-50 dark:bg-neutral-950 border-slate-200/80 dark:border-neutral-800 hover:border-indigo-400 dark:hover:border-indigo-500';
+
+                const selectOptions = `<option value="" ${!isAssigned ? 'selected' : ''}>⏳ Havuzda (Atanmadı)</option>` +
+                    dayOptions.map(d => `<option value="${d}" ${t.assignedDate === d ? 'selected' : ''}>📅 ${formatDateTurkish(d)}</option>`).join('');
+
+                return `
+                    <div draggable="true" ondragstart="handleTopicDragStart(event, '${t.id}')" ondragend="handleTopicDragEnd(event)" class="p-2.5 rounded-xl border ${cardBorder} text-xs transition cursor-grab active:cursor-grabbing space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-start gap-2 min-w-0">
+                                <i data-lucide="grip-vertical" class="w-4 h-4 text-slate-400 dark:text-neutral-500 shrink-0 mt-0.5"></i>
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5 mb-0.5">
+                                        <span class="font-bold text-slate-800 dark:text-neutral-100 truncate">${t.name}</span>
+                                        ${priorityBadge[t.priority] || ''}
+                                    </div>
+                                    <div class="text-[11px] text-slate-500 dark:text-neutral-400 flex items-center gap-1.5">
+                                        <span class="text-indigo-600 dark:text-indigo-400 font-semibold truncate">${t.examTitle}</span>
+                                        <span>•</span>
+                                        <span class="shrink-0 font-semibold">${t.hours} Saat</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <button type="button" onclick="removeTopicItem('${t.id}')" class="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-white dark:hover:bg-neutral-900 rounded-lg shrink-0 transition cursor-pointer" title="Sil">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <div class="flex items-center gap-1.5 pl-6">
+                            <select onchange="assignTopicToDate('${t.id}', this.value)" class="w-full text-[11px] font-semibold bg-white dark:bg-[#000000] text-slate-700 dark:text-neutral-200 border border-slate-200 dark:border-neutral-800 rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer">
+                                ${selectOptions}
+                            </select>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- SÜRÜKLE-BIRAK YARDIMCILARI ---
+        let draggedTopicId = null;
+
+        function handleTopicDragStart(event, topicId) {
+            draggedTopicId = topicId;
+            event.currentTarget.classList.add('dragging-card');
+            if (event.dataTransfer) {
+                event.dataTransfer.setData('text/plain', topicId);
+                event.dataTransfer.effectAllowed = 'move';
+            }
+        }
+
+        function handleTopicDragEnd(event) {
+            event.currentTarget.classList.remove('dragging-card');
+            document.querySelectorAll('.drop-target-active').forEach(el => el.classList.remove('drop-target-active'));
+        }
+
+        function handleColumnDragEnter(event) {
+            event.preventDefault();
+            event.currentTarget.classList.add('drop-target-active');
+        }
+
+        function handleColumnDragOver(event) {
+            event.preventDefault();
+            if (event.dataTransfer) {
+                event.dataTransfer.dropEffect = 'move';
+            }
+            event.currentTarget.classList.add('drop-target-active');
+        }
+
+        function handleColumnDragLeave(event) {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+                event.currentTarget.classList.remove('drop-target-active');
+            }
+        }
+
+        function handleColumnDrop(event, dateStr) {
+            event.preventDefault();
+            event.stopPropagation();
+            event.currentTarget.classList.remove('drop-target-active');
+            const topicId = (event.dataTransfer && event.dataTransfer.getData('text/plain')) || draggedTopicId;
+            if (topicId) {
+                assignTopicToDate(topicId, dateStr);
+            }
+            draggedTopicId = null;
+        }
+
+        // --- HİBRİT GÜN İÇİ OTURUM & MOLA YERLEŞTİRME MOTORU ---
+        function rebuildScheduleFromAssignments(notify = true) {
+            const completedMap = {};
+            state.scheduledBlocks.forEach(b => {
+                if (b.completed) completedMap[`${b.topicId}_${b.date}_${b.startTime}`] = true;
+            });
+
+            state.scheduledBlocks = [];
+            const assignedTopics = state.topics.filter(t => Boolean(t.assignedDate));
+            if (assignedTopics.length === 0) {
+                saveState();
+                renderCalendarTimeline();
+                renderOverviewPage();
+                updateStats();
+                return;
+            }
+
+            const priorityWeight = { high: 1, medium: 2, low: 3 };
+            const sortedAssigned = [...assignedTopics].sort((a, b) => {
+                if (a.assignedDate !== b.assignedDate) return a.assignedDate.localeCompare(b.assignedDate);
+                return (priorityWeight[a.priority] || 2) - (priorityWeight[b.priority] || 2);
+            });
+
+            let overflowTopics = [];
+
+            sortedAssigned.forEach((topic, tIdx) => {
+                let remMins = Math.round(topic.hours * 60);
+                const totalParts = Math.ceil(remMins / 90);
+                let part = 1;
+                let topicOverflow = false;
+
+                while (remMins > 0) {
+                    const chunk = remMins > 120 ? 90 : remMins;
+                    const slotStart = findSmartSlotOnDate(topic.assignedDate, chunk);
+
+                    if (slotStart !== null) {
+                        const startTime = minutesToTime(slotStart);
+                        const endTime = minutesToTime(slotStart + chunk);
+                        const key = `${topic.id}_${topic.assignedDate}_${startTime}`;
+
+                        state.scheduledBlocks.push({
+                            id: `sb_${tIdx}_${part}_${Date.now()}`,
+                            topicId: topic.id,
+                            examTitle: topic.examTitle,
+                            topicName: totalParts > 1 ? `${topic.name} (${part}/${totalParts})` : topic.name,
+                            date: topic.assignedDate,
+                            startTime,
+                            endTime,
+                            completed: !!completedMap[key]
+                        });
+                    } else {
+                        topicOverflow = true;
+                    }
+
+                    remMins -= chunk;
+                    part++;
+                }
+
+                if (topicOverflow) {
+                    overflowTopics.push(`${topic.name} (${formatDateTurkish(topic.assignedDate)})`);
+                }
+            });
+
+            saveState();
+            renderCalendarTimeline();
+            renderOverviewPage();
+            updateStats();
+            lucide.createIcons();
+
+            if (notify) {
+                if (overflowTopics.length > 0) {
+                    showNotification(`"${overflowTopics.join(', ')}" için o günkü meşguliyet dışındaki çalışma saatleri doldu; sığmayan kısım yerleştirilemedi.`, 'warning');
+                } else {
+                    showNotification('Seçilen güne meşguliyet saatlerin korunarak 90 dk odaklanma + 15/45 dk molalarla yerleştirildi!', 'success');
+                }
+            }
+        }
+
+        // İsteğe Bağlı: Havuzdaki atanmamış tüm konuları tek tuşla otomatik dağıtma
+        function autoDistributeAllTopics() {
+            const unassigned = state.topics.filter(t => !t.assignedDate);
+            if (unassigned.length === 0) {
+                rebuildScheduleFromAssignments(true);
+                return;
+            }
+
+            const totalDays = getPlanningHorizonDays();
+            const allDates = [];
+            for (let i = 0; i < totalDays; i++) {
+                allDates.push(addDays(state.startDate, i));
+            }
+
+            const priorityWeight = { high: 1, medium: 2, low: 3 };
+            unassigned.sort((a, b) => {
+                const exA = state.busyItems.find(x => x.id === a.examId && x.type === 'exam');
+                const exB = state.busyItems.find(x => x.id === b.examId && x.type === 'exam');
+                const dA = exA ? exA.date : addDays(state.startDate, totalDays);
+                const dB = exB ? exB.date : addDays(state.startDate, totalDays);
+                if (dA !== dB) return dA.localeCompare(dB);
+                return (priorityWeight[a.priority] || 2) - (priorityWeight[b.priority] || 2);
+            });
+
+            unassigned.forEach(topic => {
+                const exam = state.busyItems.find(x => x.id === topic.examId && x.type === 'exam');
+                const deadline = exam ? exam.date : addDays(state.startDate, totalDays);
+                const validDates = allDates.filter(d => d < deadline);
+                const reqMins = Math.round(topic.hours * 60);
+
+                for (const d of validDates) {
+                    const testChunk = Math.min(90, reqMins);
+                    if (findSmartSlotOnDate(d, testChunk) !== null) {
+                        topic.assignedDate = d;
+                        rebuildScheduleFromAssignments(false);
+                        break;
+                    }
+                }
+            });
+
+            rebuildScheduleFromAssignments(true);
+            syncUIWithState();
+        }
+
+        // Bilişsel yükü koruyan akıllı boşluk bulucu (90 dk ders -> 15 dk mola, 2 blok sonrası -> 45 dk dinlenme)
+        function findSmartSlotOnDate(dateStr, durationMins) {
+            const dayStartMins = timeToMinutes(state.settings.dayStart);
+            const dayEndMins = timeToMinutes(state.settings.dayEnd);
+
+            const intervals = [];
+            state.busyItems.forEach(b => {
+                if (isBusyOnDate(b, dateStr)) {
+                    intervals.push({
+                        start: timeToMinutes(b.startTime),
+                        end: timeToMinutes(b.endTime)
+                    });
+                }
+            });
+
+            const existingOnDate = state.scheduledBlocks
+                .filter(sb => sb.date === dateStr)
+                .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
+
+            existingOnDate.forEach((sb, index) => {
+                const sbStart = timeToMinutes(sb.startTime);
+                const sbEnd = timeToMinutes(sb.endTime);
+                const requiredBreakAfter = ((index + 1) % 2 === 0) ? 45 : 15;
+                intervals.push({
+                    start: Math.max(0, sbStart - 15),
+                    end: sbEnd + requiredBreakAfter
+                });
+            });
+
+            intervals.sort((a, b) => a.start - b.start);
+
+            let cursor = dayStartMins;
+            for (const iv of intervals) {
+                if (iv.end <= cursor) continue;
+                if (iv.start - cursor >= durationMins) {
+                    return cursor;
+                }
+                cursor = Math.max(cursor, iv.end);
+            }
+
+            if (dayEndMins - cursor >= durationMins) {
+                return cursor;
+            }
+            return null;
+        }
+
+        // --- YATAY TAKVİM MATRİSİ RENDER ---
+        function renderCalendarTimeline() {
+            const container = document.getElementById('calendar-timeline');
+            const totalDays = getPlanningHorizonDays();
+            const allDates = [];
+            for (let i = 0; i < totalDays; i++) {
+                allDates.push(addDays(state.startDate, i));
+            }
+
+            let displayDates = allDates;
+            if (state.viewMode === 'week') {
+                const startIdx = state.weekOffset * 7;
+                displayDates = allDates.slice(startIdx, startIdx + 7);
+                if (displayDates.length === 0) {
+                    state.weekOffset = 0;
+                    displayDates = allDates.slice(0, 7);
+                }
+            }
+
+            const rangeBadge = document.getElementById('calendar-range-badge');
+            if (rangeBadge && displayDates.length > 0) {
+                rangeBadge.textContent = `${formatDateTurkish(displayDates[0])} – ${formatDateTurkish(displayDates[displayDates.length - 1])} (${displayDates.length} Gün)`;
+            }
+
+            const [startHour, endHour] = saatAraligi();
+            const totalHours = endHour - startHour;
+            const hourHeight = 52;
+            const colWidth = state.viewMode === 'week' ? 'minmax(160px, 1fr)' : '175px';
+            const gridColsStyle = `grid-template-columns: 64px repeat(${displayDates.length}, ${colWidth});`;
+
+            // 1. ÜST SABİT GÜN BAŞLIKLARI (STICKY HEADER)
+            let headerHtml = `<div class="grid sticky top-0 z-20 bg-white dark:bg-[#000000] border-b border-slate-200 dark:border-neutral-800 shadow-2xs" style="${gridColsStyle}">`;
+            headerHtml += `<div class="sticky left-0 z-30 bg-slate-50 dark:bg-[#000000] border-r border-slate-200 dark:border-neutral-800 p-2.5 flex items-center justify-center text-[11px] font-bold text-slate-400 dark:text-neutral-500">SAAT</div>`;
+
+            const todayStr = getTodayStr();
+
+            displayDates.forEach(dateStr => {
+                const exam = state.busyItems.find(b => b.type === 'exam' && b.date === dateStr);
+                const plannedMins = getScheduledMinutesForDate(dateStr);
+                const plannedHrs = (plannedMins / 60).toFixed(1).replace('.0', '');
+                const isToday = dateStr === todayStr;
+
+                let headerBg = 'bg-white dark:bg-[#000000]';
+                if (exam) {
+                    headerBg = 'bg-rose-50/70 dark:bg-rose-950/35';
+                } else if (isToday) {
+                    headerBg = 'bg-indigo-50/60 dark:bg-indigo-950/25';
+                }
+
+                headerHtml += `
+                    <div ondragenter="handleColumnDragEnter(event)" ondragover="handleColumnDragOver(event)" ondragleave="handleColumnDragLeave(event)" ondrop="handleColumnDrop(event, '${dateStr}')" class="border-r border-slate-200 dark:border-neutral-800 p-2.5 flex flex-col justify-between gap-1.5 transition ${headerBg}">
+                        <div class="flex items-center justify-between gap-1">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="text-xs font-extrabold ${exam ? 'text-rose-700 dark:text-rose-400' : (isToday ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-900 dark:text-white')} truncate">
+                                    ${formatDateTurkish(dateStr, true)}
+                                </span>
+                                ${isToday ? '<span class="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.2 rounded bg-indigo-600 text-white shrink-0">Bugün</span>' : ''}
+                            </div>
+                            ${plannedMins > 0 ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 shrink-0">${plannedHrs} sa</span>` : ''}
+                        </div>
+                        ${exam
+                            ? `<div class="text-[10px] font-bold bg-rose-600 text-white px-2 py-0.5 rounded-md flex items-center gap-1 truncate shadow-2xs" title="${exam.title} (${exam.startTime}-${exam.endTime})">
+                                   <i data-lucide="target" class="w-3 h-3 shrink-0"></i>
+                                   <span class="truncate">${exam.title}</span>
+                               </div>`
+                            : `<div class="text-[10px] text-slate-400 dark:text-neutral-500 font-medium">Müsait / Boş</div>`
+                        }
+                    </div>
+                `;
+            });
+            headerHtml += `</div>`;
+
+            // 2. SAAT EKSENİ + YATAY GÜN SÜTUNLARI GÖVDESİ
+            const bodyHeight = totalHours * hourHeight;
+            let bodyHtml = `<div class="grid relative" style="${gridColsStyle} height: ${bodyHeight}px;">`;
+
+            // Sol Sabit Saat Sütunu
+            bodyHtml += `<div class="sticky left-0 z-10 bg-slate-50/95 dark:bg-[#000000] border-r border-slate-200 dark:border-neutral-800">`;
+            for (let h = startHour; h < endHour; h++) {
+                bodyHtml += `
+                    <div class="border-b border-slate-200/70 dark:border-neutral-800/80 pr-2 pt-1 text-right text-[11px] font-semibold text-slate-400 dark:text-neutral-500" style="height: ${hourHeight}px;">
+                        ${String(h).padStart(2, '0')}:00
+                    </div>
+                `;
+            }
+            bodyHtml += `</div>`;
+
+            // Gün Sütunları
+            const prefStartMins = timeToMinutes(state.settings.dayStart);
+            const prefEndMins = timeToMinutes(state.settings.dayEnd);
+            const gridStartMins = startHour * 60;
+            const gridEndMins = endHour * 60;
+
+            displayDates.forEach(dateStr => {
+                const dayBusy = state.busyItems.filter(b => isBusyOnDate(b, dateStr));
+                const dayBlocks = state.scheduledBlocks.filter(sb => sb.date === dateStr);
+                const isToday = dateStr === todayStr;
+
+                let colContent = '';
+
+                // Çalışma saatleri dışı taralı bölgeler
+                if (prefStartMins > gridStartMins) {
+                    const topH = ((Math.min(prefStartMins, gridEndMins) - gridStartMins) / 60) * hourHeight;
+                    colContent += `<div class="absolute inset-x-0 top-0 off-hours-pattern pointer-events-none" style="height: ${topH}px;"></div>`;
+                }
+                if (prefEndMins < gridEndMins) {
+                    const clampedEnd = Math.max(prefEndMins, gridStartMins);
+                    const topPos = ((clampedEnd - gridStartMins) / 60) * hourHeight;
+                    const botH = ((gridEndMins - clampedEnd) / 60) * hourHeight;
+                    colContent += `<div class="absolute inset-x-0 off-hours-pattern pointer-events-none" style="top: ${topPos}px; height: ${botH}px;"></div>`;
+                }
+
+                // Meşguliyet ve Hedef Blokları
+                dayBusy.forEach(b => {
+                    const bStart = Math.max(gridStartMins, timeToMinutes(b.startTime));
+                    const bEnd = Math.min(gridEndMins, timeToMinutes(b.endTime));
+                    if (bEnd <= bStart) return;
+
+                    const topPx = ((bStart - gridStartMins) / 60) * hourHeight;
+                    const heightPx = Math.max(24, ((bEnd - bStart) / 60) * hourHeight - 2);
+                    const isExam = b.type === 'exam';
+
+                    const cardStyle = isExam
+                        ? 'bg-rose-50/95 dark:bg-rose-950/75 border-l-4 border-l-rose-500 border-y border-r border-rose-200/90 dark:border-rose-800/80 text-rose-950 dark:text-rose-100'
+                        : 'bg-amber-50/95 dark:bg-amber-950/65 border-l-4 border-l-amber-400 border-y border-r border-amber-200/90 dark:border-amber-800/70 text-amber-950 dark:text-amber-100';
+
+                    colContent += `
+                        <div class="absolute left-1.5 right-1.5 rounded-lg px-2 py-1 shadow-2xs overflow-hidden ${cardStyle}" style="top: ${topPx + 1}px; height: ${heightPx}px;" title="${b.title} (${b.startTime} - ${b.endTime})">
+                            <div class="font-bold text-[11px] truncate">${b.title}</div>
+                            ${heightPx >= 36 ? `<div class="text-[10px] opacity-75 truncate">${b.startTime} - ${b.endTime}</div>` : ''}
+                        </div>
+                    `;
+                });
+
+                // Otomatik Planlanan Görev Blokları
+                dayBlocks.forEach(sb => {
+                    const sStart = Math.max(gridStartMins, timeToMinutes(sb.startTime));
+                    const sEnd = Math.min(gridEndMins, timeToMinutes(sb.endTime));
+                    if (sEnd <= sStart) return;
+
+                    const topPx = ((sStart - gridStartMins) / 60) * hourHeight;
+                    const heightPx = Math.max(26, ((sEnd - sStart) / 60) * hourHeight - 2);
+
+                    const cardStyle = sb.completed
+                        ? 'bg-emerald-50/95 dark:bg-emerald-950/70 border-l-4 border-l-emerald-500 border-y border-r border-emerald-200 dark:border-emerald-800/80 text-emerald-950 dark:text-emerald-100 opacity-85'
+                        : 'bg-indigo-50/95 dark:bg-indigo-950/75 border-l-4 border-l-indigo-500 border-y border-r border-indigo-200 dark:border-indigo-800/80 text-indigo-950 dark:text-indigo-100 hover:shadow-md hover:border-indigo-400 dark:hover:border-indigo-500';
+
+                    colContent += `
+                        <div onclick="toggleBlockComplete('${sb.id}')" class="absolute left-1.5 right-1.5 rounded-lg px-2 py-1 shadow-2xs overflow-hidden cursor-pointer transition group ${cardStyle}" style="top: ${topPx + 1}px; height: ${heightPx}px;" title="Tamamlandı işaretlemek için tıkla: ${sb.topicName}">
+                            <div class="flex items-start justify-between gap-1">
+                                <span class="font-bold text-[11px] leading-tight truncate ${sb.completed ? 'line-through opacity-75' : ''}">${sb.topicName}</span>
+                                <span class="w-3.5 h-3.5 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${sb.completed ? 'bg-emerald-500 text-white' : 'border border-indigo-400 dark:border-indigo-500 bg-white/80 dark:bg-black/60'}">
+                                    ${sb.completed ? '<i data-lucide="check" class="w-2.5 h-2.5"></i>' : ''}
+                                </span>
+                            </div>
+                            ${heightPx >= 38 ? `<div class="text-[10px] opacity-75 truncate mt-0.5">${sb.examTitle} • ${sb.startTime}-${sb.endTime}</div>` : ''}
+                        </div>
+                    `;
+                });
+
+                bodyHtml += `
+                    <div ondragenter="handleColumnDragEnter(event)" ondragover="handleColumnDragOver(event)" ondragleave="handleColumnDragLeave(event)" ondrop="handleColumnDrop(event, '${dateStr}')" class="relative border-r border-slate-200 dark:border-neutral-800 hour-grid-line transition ${isToday ? 'bg-indigo-50/20 dark:bg-indigo-950/10' : ''}">
+                        ${colContent}
+                    </div>
+                `;
+            });
+
+            bodyHtml += `</div>`;
+            container.innerHTML = headerHtml + bodyHtml;
+        }
+
+        // --- TAKVİM GÖRÜNÜM MODU & YATAY GEZİNME ---
+        function setCalendarViewMode(mode) {
+            state.viewMode = mode;
+            state.weekOffset = 0;
+            saveState();
+            updateViewModeButtons();
+            renderCalendarTimeline();
+            resetCalendarScroll();
+            lucide.createIcons();
+        }
+
+        function updateViewModeButtons() {
+            const btnAll = document.getElementById('btn-view-all');
+            const btnWeek = document.getElementById('btn-view-week');
+            if (!btnAll || !btnWeek) return;
+
+            const activeCls = 'px-2.5 py-1 text-xs font-semibold rounded-lg bg-white dark:bg-neutral-900 text-slate-900 dark:text-white shadow-xs transition cursor-pointer';
+            const inactiveCls = 'px-2.5 py-1 text-xs font-semibold rounded-lg text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer';
+
+            if (state.viewMode === 'week') {
+                btnWeek.className = activeCls;
+                btnAll.className = inactiveCls;
+            } else {
+                btnAll.className = activeCls;
+                btnWeek.className = inactiveCls;
+            }
+        }
+
+        function navigateCalendar(direction) {
+            if (state.viewMode === 'week') {
+                const maxWeeks = Math.max(0, Math.ceil(getPlanningHorizonDays() / 7) - 1);
+                state.weekOffset = Math.min(maxWeeks, Math.max(0, state.weekOffset + direction));
+                saveState();
+                renderCalendarTimeline();
+                lucide.createIcons();
+            } else {
+                const wrapper = document.getElementById('horizontal-calendar-wrapper');
+                if (wrapper) {
+                    wrapper.scrollBy({ left: direction * 525, behavior: 'smooth' });
+                }
+            }
+        }
+
+        function resetCalendarScroll() {
+            const wrapper = document.getElementById('horizontal-calendar-wrapper');
+            if (wrapper) {
+                wrapper.scrollTo({ left: 0, behavior: 'smooth' });
+            }
+        }
+
+        function updateStartDate(newDate) {
+            if (!newDate) return;
+            state.startDate = newDate;
+            state.weekOffset = 0;
+            rebuildScheduleFromAssignments(false);
+            syncUIWithState();
+        }
+
+        function goToToday() {
+            const today = getTodayStr();
+            state.startDate = today;
+            state.weekOffset = 0;
+            rebuildScheduleFromAssignments(false);
+            syncUIWithState();
+            resetCalendarScroll();
+            showNotification('Takvim bugünün tarihine hizalandı.', 'info');
+        }
+
+        function toggleBlockComplete(blockId) {
+            const block = state.scheduledBlocks.find(b => b.id === blockId);
+            if (!block) return;
+            block.completed = !block.completed;
+            saveState();
+            renderCalendarTimeline();
+            renderOverviewPage();
+            updateStats();
+            lucide.createIcons();
+        }
+
+        // --- SAYFA 2: HEDEFLER & ANALİZ GÖRÜNÜMÜ RENDER ---
+        function renderOverviewPage() {
+            const exams = state.busyItems.filter(b => b.type === 'exam');
+            const otherBusy = state.busyItems.filter(b => b.type !== 'exam');
+            const totalScheduledMins = state.scheduledBlocks.reduce((s, b) => s + (timeToMinutes(b.endTime) - timeToMinutes(b.startTime)), 0);
+            const completedMins = state.scheduledBlocks
+                .filter(b => b.completed)
+                .reduce((s, b) => s + (timeToMinutes(b.endTime) - timeToMinutes(b.startTime)), 0);
+            const completionPct = totalScheduledMins > 0 ? Math.round((completedMins / totalScheduledMins) * 100) : 0;
+
+            const elExams = document.getElementById('ov-stat-exams');
+            if (!elExams) return;
+
+            elExams.textContent = exams.length;
+            document.getElementById('ov-stat-busy').textContent = otherBusy.length;
+            document.getElementById('ov-stat-hours').textContent = `${(totalScheduledMins / 60).toFixed(1).replace('.0', '')} Saat`;
+            document.getElementById('ov-stat-completion').textContent = `%${completionPct}`;
+
+            const goalsGrid = document.getElementById('overview-goals-grid');
+            const allTargets = [...exams];
+            if (state.topics.some(t => t.examId === 'general')) {
+                allTargets.push({ id: 'general', title: 'Genel Çalışma Hedefi', date: '', startTime: '', endTime: '' });
+            }
+
+            if (allTargets.length === 0) {
+                goalsGrid.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-slate-400 dark:text-neutral-500 border border-dashed border-slate-200 dark:border-neutral-800 rounded-xl">Henüz bir hedef veya teslim tarihi tanımlanmadı.</div>`;
+            } else {
+                goalsGrid.innerHTML = allTargets.map(goal => {
+                    const goalTopics = state.topics.filter(t => t.examId === goal.id);
+                    const goalTopicIds = new Set(goalTopics.map(t => t.id));
+                    const goalBlocks = state.scheduledBlocks.filter(sb => goalTopicIds.has(sb.topicId));
+                    const totalMins = goalBlocks.reduce((s, b) => s + (timeToMinutes(b.endTime) - timeToMinutes(b.startTime)), 0);
+                    const doneMins = goalBlocks.filter(b => b.completed).reduce((s, b) => s + (timeToMinutes(b.endTime) - timeToMinutes(b.startTime)), 0);
+                    const pct = totalMins > 0 ? Math.round((doneMins / totalMins) * 100) : 0;
+
+                    return `
+                        <div class="p-4 rounded-xl bg-slate-50 dark:bg-[#000000] border border-slate-200 dark:border-neutral-800 flex flex-col justify-between gap-3">
+                            <div>
+                                <div class="flex items-start justify-between gap-2">
+                                    <span class="text-sm font-bold text-slate-900 dark:text-white">${goal.title}</span>
+                                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 shrink-0">
+                                        ${goal.date ? formatDateTurkish(goal.date) : 'Sürekli'}
+                                    </span>
+                                </div>
+                                <div class="text-xs text-slate-500 dark:text-neutral-400 mt-1">
+                                    ${goalTopics.length} Görev • ${(totalMins / 60).toFixed(1).replace('.0', '')} Saat Planlandı
+                                </div>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-[11px] font-semibold mb-1">
+                                    <span class="text-slate-500 dark:text-neutral-400">Tamamlanma</span>
+                                    <span class="text-emerald-600 dark:text-emerald-400">%${pct}</span>
+                                </div>
+                                <div class="w-full h-2 bg-slate-200 dark:bg-neutral-800 rounded-full overflow-hidden">
+                                    <div class="h-full bg-emerald-500 rounded-full transition-all" style="width: ${pct}%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const ovBusyEl = document.getElementById('overview-busy-table');
+            const dayNamesShort = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+            if (state.busyItems.length === 0) {
+                ovBusyEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 dark:text-neutral-500">Kayıtlı meşguliyet bulunmuyor.</div>`;
+            } else {
+                ovBusyEl.innerHTML = state.busyItems.map(item => {
+                    const scheduleLabel = item.type === 'recurring'
+                        ? `${(item.daysOfWeek || []).map(d => dayNamesShort[d]).join(', ')} • ${item.startTime}-${item.endTime}`
+                        : `${formatDateTurkish(item.date)} • ${item.startTime}-${item.endTime}`;
+                    return `
+                        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#000000] border border-slate-200/80 dark:border-neutral-800 text-xs">
+                            <div>
+                                <div class="font-bold text-slate-900 dark:text-neutral-100">${item.title}</div>
+                                <div class="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">${scheduleLabel}</div>
+                            </div>
+                            <button onclick="removeBusyItem('${item.id}')" class="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg cursor-pointer">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            const ovTopicsEl = document.getElementById('overview-topics-table');
+            if (state.topics.length === 0) {
+                ovTopicsEl.innerHTML = `<div class="text-center py-6 text-xs text-slate-400 dark:text-neutral-500">Görev havuzu boş.</div>`;
+            } else {
+                ovTopicsEl.innerHTML = state.topics.map(t => {
+                    const blocks = state.scheduledBlocks.filter(sb => sb.topicId === t.id);
+                    const doneCount = blocks.filter(b => b.completed).length;
+                    return `
+                        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-[#000000] border border-slate-200/80 dark:border-neutral-800 text-xs">
+                            <div>
+                                <div class="font-bold text-slate-900 dark:text-neutral-100">${t.name}</div>
+                                <div class="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                                    <span class="text-indigo-600 dark:text-indigo-400 font-semibold">${t.examTitle}</span> • ${t.hours} Saat • ${doneCount}/${blocks.length} Oturum Tamamlandı
+                                </div>
+                            </div>
+                            <button onclick="removeTopicItem('${t.id}')" class="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg cursor-pointer">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        // --- İSTATİSTİK, AYARLAR VE BİLDİRİM ---
+        function updateStats() {
+            const busyCount = state.busyItems.length;
+            const totalTopicHours = state.topics.reduce((s, t) => s + t.hours, 0);
+            const scheduledMins = state.scheduledBlocks.reduce((s, b) => s + (timeToMinutes(b.endTime) - timeToMinutes(b.startTime)), 0);
+            const scheduledHours = (scheduledMins / 60).toFixed(1).replace('.0', '');
+
+            const navBadge = document.getElementById('nav-badge-topics');
+            if (navBadge) navBadge.textContent = state.topics.length;
+
+            document.getElementById('stat-busy-count-mobile').textContent = busyCount;
+            document.getElementById('stat-topic-hours-mobile').textContent = `${totalTopicHours} sa`;
+            document.getElementById('stat-scheduled-hours-mobile').textContent = `${scheduledHours} sa`;
+        }
+
+        function openSettingsModal() {
+            const modal = document.getElementById('settings-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeSettingsModal() {
+            const modal = document.getElementById('settings-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function saveSettings() {
+            const dayStart = document.getElementById('pref-start-time').value;
+            const dayEnd = document.getElementById('pref-end-time').value;
+
+            if (timeToMinutes(dayEnd) <= timeToMinutes(dayStart)) {
+                showNotification('Bitiş saati başlangıç saatinden büyük olmalıdır.', 'warning');
+                return;
+            }
+
+            state.settings = { dayStart, dayEnd };
+            closeSettingsModal();
+            rebuildScheduleFromAssignments(true);
+            syncUIWithState();
+        }
+
+        let notificationTimeout = null;
+        function showNotification(message, type = 'info') {
+            const banner = document.getElementById('notification-banner');
+            const content = document.getElementById('notification-content');
+            const text = document.getElementById('notification-text');
+
+            const styles = {
+                success: 'bg-emerald-50/95 dark:bg-emerald-950/95 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200',
+                warning: 'bg-amber-50/95 dark:bg-amber-950/95 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200',
+                error: 'bg-rose-50/95 dark:bg-rose-950/95 border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-200',
+                info: 'bg-indigo-50/95 dark:bg-indigo-950/95 border-indigo-200 dark:border-indigo-800 text-indigo-900 dark:text-indigo-200'
+            };
+
+            content.className = `p-3.5 rounded-2xl border flex items-start justify-between gap-3 shadow-lg backdrop-blur-md ${styles[type] || styles.info}`;
+            text.textContent = message;
+            banner.classList.remove('hidden');
+
+            if (notificationTimeout) clearTimeout(notificationTimeout);
+            notificationTimeout = setTimeout(() => {
+                hideNotification();
+            }, 5000);
+        }
+
+        function hideNotification() {
+            document.getElementById('notification-banner').classList.add('hidden');
+        }
+
+        // --- YARDIMCI TARİH & SAAT FONKSİYONLARI ---
+        function timeToMinutes(timeStr) {
+            const [h, m] = timeStr.split(':').map(Number);
+            return h * 60 + m;
+        }
+
+        function minutesToTime(totalMins) {
+            const h = Math.floor(totalMins / 60);
+            const m = totalMins % 60;
+            return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        }
+
+        function addDays(dateStr, days) {
+            const d = new Date(dateStr + 'T00:00:00');
+            d.setDate(d.getDate() + days);
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${year}-${month}-${day}`;
+        }
+
+        function formatDateTurkish(dateStr, short = false) {
+            if (!dateStr) return '';
+            const months = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+            const days = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+            const d = new Date(dateStr + 'T00:00:00');
+            const dayNum = d.getDate();
+            const monthName = months[d.getMonth()];
+            const dayName = days[d.getDay()];
+            return short ? `${dayNum} ${monthName} ${dayName}` : `${dayNum} ${monthName} (${dayName})`;
+        }
+
+        function getScheduledMinutesForDate(dateStr) {
+            return state.scheduledBlocks
+                .filter(b => b.date === dateStr)
+                .reduce((sum, b) => sum + (timeToMinutes(b.endTime) - timeToMinutes(b.startTime)), 0);
+        }
+
+        function getPlanningHorizonDays() {
+            let maxDate = addDays(state.startDate, 9);
+            state.busyItems.forEach(b => {
+                if (b.date && b.date > maxDate) maxDate = b.date;
+            });
+            const start = new Date(state.startDate + 'T00:00:00');
+            const end = new Date(maxDate + 'T00:00:00');
+            const diffDays = Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1;
+            const minDays = Math.max(14, diffDays);
+            return Math.ceil(minDays / 7) * 7;
+        }
+    </script>
+<script>
+
+// PlanKoordinat düzeltmeleri: ana betikten SONRA yüklenmeli.
+
+// Güvenlik (XSS): kayıtlardaki HTML'de tehlikeli karakterleri zararsız benzerleriyle değiştirir
+const GUVENLI = { '<': '‹', '>': '›', '"': '”', "'": '’', '`': '’', '&': '＆', '\\': '＼' };
+function temizle(v) {
+    if (typeof v === 'string') return v.replace(/[<>"'`&\\]/g, c => GUVENLI[c]);
+    if (v && typeof v === 'object') Object.keys(v).forEach(k => v[k] = temizle(v[k]));
+    return v;
+}
+const eskiSave = saveState;
+saveState = function () { temizle(state); eskiSave(); };
+const eskiSync = syncUIWithState;
+syncUIWithState = function () { temizle(state); eskiSync(); };
+
+function parcalaraBol(dakika) {
+    const parcalar = [];
+    while (dakika > 0) {
+        const p = dakika > 120 ? 90 : dakika;
+        parcalar.push(p);
+        dakika -= p;
+    }
+    return parcalar;
+}
+
+// Tamamlandı bilgisi artık saate değil, görevin kaçıncı parçası olduğuna bağlı
+function isaretleriAktar() {
+    state.topics.forEach(t => {
+        if (t.doneParts) return;
+        t.doneParts = state.scheduledBlocks
+            .filter(b => b.topicId === t.id)
+            .map((b, i) => b.completed ? (b.part || i + 1) : null)
+            .filter(Boolean);
+    });
+}
+
+toggleBlockComplete = function (id) {
+    isaretleriAktar();
+    const b = state.scheduledBlocks.find(x => x.id === id);
+    const t = b && state.topics.find(x => x.id === b.topicId);
+    if (!t) return;
+    b.completed = !b.completed;
+    const no = b.part || 1;
+    t.doneParts = t.doneParts.filter(p => p !== no);
+    if (b.completed) t.doneParts.push(no);
+    saveState();
+    renderCalendarTimeline();
+    renderOverviewPage();
+    updateStats();
+    lucide.createIcons();
+};
+
+// Parça sayısı düzeltildi; sığmayan görevlerin listesini döndürür
+rebuildScheduleFromAssignments = function (notify = true) {
+    isaretleriAktar();
+    state.scheduledBlocks = [];
+    const agirlik = { high: 1, medium: 2, low: 3 };
+    const sigmayan = [];
+    state.topics
+        .filter(t => t.assignedDate)
+        .sort((a, b) => a.assignedDate.localeCompare(b.assignedDate) ||
+            (agirlik[a.priority] || 2) - (agirlik[b.priority] || 2))
+        .forEach(t => {
+            const parcalar = parcalaraBol(Math.round(t.hours * 60));
+            parcalar.forEach((sure, i) => {
+                const bas = findSmartSlotOnDate(t.assignedDate, sure);
+                if (bas === null) {
+                    if (!sigmayan.includes(t)) sigmayan.push(t);
+                    return;
+                }
+                state.scheduledBlocks.push({
+                    id: `sb_${t.id}_${i + 1}`,
+                    part: i + 1,
+                    topicId: t.id,
+                    examTitle: t.examTitle,
+                    topicName: parcalar.length > 1 ? `${t.name} (${i + 1}/${parcalar.length})` : t.name,
+                    date: t.assignedDate,
+                    startTime: minutesToTime(bas),
+                    endTime: minutesToTime(bas + sure),
+                    completed: t.doneParts.includes(i + 1)
+                });
+            });
+        });
+    saveState();
+    renderCalendarTimeline();
+    renderOverviewPage();
+    updateStats();
+    lucide.createIcons();
+    if (notify) {
+        sigmayan.length
+            ? showNotification(`Tam sığmayan görevler: ${sigmayan.map(t => t.name).join(', ')}`, 'warning')
+            : showNotification('Atanan görevler takvime yerleştirildi.', 'success');
+    }
+    return sigmayan;
+};
+
+// Otomatik Doldur: görevi yalnızca tamamı sığan güne atar, kalanları bildirir
+autoDistributeAllTopics = function () {
+    const gunSayisi = getPlanningHorizonDays();
+    const gunler = Array.from({ length: gunSayisi }, (_, i) => addDays(state.startDate, i));
+    const sonTarih = t => state.busyItems.find(b => b.id === t.examId && b.type === 'exam')?.date
+        || addDays(state.startDate, gunSayisi);
+    const agirlik = { high: 1, medium: 2, low: 3 };
+    state.topics
+        .filter(t => !t.assignedDate)
+        .sort((a, b) => sonTarih(a).localeCompare(sonTarih(b)) ||
+            (agirlik[a.priority] || 2) - (agirlik[b.priority] || 2))
+        .forEach(t => {
+            const onceki = new Set(rebuildScheduleFromAssignments(false).map(x => x.id));
+            for (const gun of gunler.filter(g => g < sonTarih(t))) {
+                t.assignedDate = gun;
+                if (rebuildScheduleFromAssignments(false).every(x => onceki.has(x.id))) return;
+                t.assignedDate = '';
+            }
+        });
+    const sorunlu = rebuildScheduleFromAssignments(false);
+    const kalan = [...state.topics.filter(t => !t.assignedDate), ...sorunlu];
+    syncUIWithState();
+    kalan.length
+        ? showNotification(`Yerleşemeyen veya eksik kalan: ${kalan.map(t => t.name).join(', ')}`, 'warning')
+        : showNotification('Tüm görevler takvime yerleştirildi.', 'success');
+};
+
+// Silme ve örnek yükleme için onay
+const eskiTemizle = clearAllData;
+clearAllData = function () {
+    if (confirm('Tüm veriler silinsin mi? Bu işlem geri alınamaz.')) eskiTemizle();
+};
+const eskiDemo = loadDemoData;
+loadDemoData = function (bildir = true) {
+    if (!bildir || confirm('Mevcut verilerin üzerine örnek veri yazılsın mı?')) eskiDemo(bildir);
+};
+
+// Takvimin saat aralığı kayıtlara göre genişler
+function saatAraligi() {
+    const kayitlar = [...state.busyItems, ...state.scheduledBlocks];
+    const bas = [state.settings.dayStart, ...kayitlar.map(k => k.startTime)].map(timeToMinutes);
+    const son = [state.settings.dayEnd, ...kayitlar.map(k => k.endTime)].map(timeToMinutes);
+    return [Math.min(8, Math.floor(Math.min(...bas) / 60)), Math.max(23, Math.ceil(Math.max(...son) / 60))];
+}
+
+// --- Geçmiş saat, eski tarih, silinen hedef ve dokunmatik düzeltmeleri ---
+const simdiDk = () => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); };
+const basladiMi = b => b.date < getTodayStr() || (b.date === getTodayStr() && timeToMinutes(b.startTime) <= simdiDk());
+
+// Geçmiş gün veya saate görev konmaz
+const eskiBul = findSmartSlotOnDate;
+findSmartSlotOnDate = function (gun, sure) {
+    if (gun < getTodayStr()) return null;
+    if (gun > getTodayStr()) return eskiBul(gun, sure);
+    const ilk = state.settings.dayStart;
+    state.settings.dayStart = minutesToTime(Math.max(timeToMinutes(ilk), Math.ceil(simdiDk() / 15) * 15));
+    const sonuc = eskiBul(gun, sure);
+    state.settings.dayStart = ilk;
+    return sonuc;
+};
+
+// Tamamlanan ve başlamış oturumlar yerinde kalır, yalnızca kalanlar yeniden planlanır
+rebuildScheduleFromAssignments = function (notify = true) {
+    isaretleriAktar();
+    state.scheduledBlocks = state.scheduledBlocks.filter(b => {
+        const t = state.topics.find(x => x.id === b.topicId);
+        return t && (b.completed || (b.date === t.assignedDate && basladiMi(b)));
+    });
+    const agirlik = { high: 1, medium: 2, low: 3 };
+    const sigmayan = [];
+    state.topics
+        .filter(t => t.assignedDate)
+        .sort((a, b) => a.assignedDate.localeCompare(b.assignedDate) ||
+            (agirlik[a.priority] || 2) - (agirlik[b.priority] || 2))
+        .forEach(t => {
+            const parcalar = parcalaraBol(Math.round(t.hours * 60));
+            parcalar.forEach((sure, i) => {
+                if (state.scheduledBlocks.some(b => b.topicId === t.id && b.part === i + 1)) return;
+                const bas = findSmartSlotOnDate(t.assignedDate, sure);
+                if (bas === null) {
+                    if (!sigmayan.includes(t)) sigmayan.push(t);
+                    return;
+                }
+                state.scheduledBlocks.push({
+                    id: `sb_${t.id}_${i + 1}`, part: i + 1, topicId: t.id, examTitle: t.examTitle,
+                    topicName: parcalar.length > 1 ? `${t.name} (${i + 1}/${parcalar.length})` : t.name,
+                    date: t.assignedDate, startTime: minutesToTime(bas), endTime: minutesToTime(bas + sure),
+                    completed: t.doneParts.includes(i + 1)
+                });
+            });
+        });
+    saveState();
+    renderCalendarTimeline();
+    renderOverviewPage();
+    updateStats();
+    lucide.createIcons();
+    if (notify) {
+        sigmayan.length
+            ? showNotification(`Tam sığmayan görevler: ${sigmayan.map(t => t.name).join(', ')}`, 'warning')
+            : showNotification('Atanan görevler takvime yerleştirildi.', 'success');
+    }
+    return sigmayan;
+};
+
+// Takvim bugünden başlar; günü geçmiş ve bitmemiş görevler havuza döner
+function gunuYenile() {
+    const sayac = {};
+    state.scheduledBlocks.forEach(b => {
+        sayac[b.topicId] = (sayac[b.topicId] || 0) + 1;
+        b.part = b.part || sayac[b.topicId];
+    });
+    isaretleriAktar();
+    state.startDate = getTodayStr();
+    state.weekOffset = 0;
+    state.topics.forEach(t => {
+        const bitti = t.doneParts.length >= parcalaraBol(Math.round(t.hours * 60)).length;
+        if (t.assignedDate && t.assignedDate < state.startDate && !bitti) t.assignedDate = '';
+    });
+    saveState();
+    syncUIWithState();
+}
+const eskiOnload = window.onload;
+window.onload = () => { eskiOnload(); gunuYenile(); };
+document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && state.startDate < getTodayStr()) gunuYenile();
+});
+
+// Silinen hedefin görevleri "Genel Çalışma"ya taşınır
+const eskiSil = removeBusyItem;
+removeBusyItem = function (id) {
+    [...state.topics.filter(t => t.examId === id)].forEach(t => {
+        t.examId = 'general';
+        t.examTitle = 'Genel Çalışma';
+        state.scheduledBlocks.filter(b => b.topicId === t.id).forEach(b => b.examTitle = t.examTitle);
+    });
+    eskiSil(id);
+};
+
+// Telefonda: önce göreve, sonra takvimdeki güne dokun
+let secilen = null;
+document.addEventListener('click', e => {
+    if (!matchMedia('(pointer: coarse)').matches || e.target.closest('button, select, input')) return;
+    const kart = e.target.closest('[ondragstart]');
+    const sutun = e.target.closest('[ondrop]');
+    if (kart) {
+        secilen = kart.getAttribute('ondragstart').split("'")[1];
+        showNotification('Görev seçildi. Şimdi takvimde bir güne dokun.', 'info');
+    } else if (sutun && secilen) {
+        e.stopPropagation();
+        assignTopicToDate(secilen, sutun.getAttribute('ondrop').split("'")[1]);
+        secilen = null;
+    }
+}, true);
+</script>
+</body>
+</html>

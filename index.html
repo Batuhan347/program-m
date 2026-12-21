@@ -2045,5 +2045,171 @@ document.addEventListener('click', e => {
     }
 }, true);
 </script>
+    <script>
+// --- Ders kaynakları: derse tıklayınca açılan pencerede link ve dosyalar ---
+const eskiTemizle2 = temizle;
+temizle = function (v) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+        Object.keys(v).forEach(k => { if (k !== 'url') v[k] = temizle(v[k]); });
+        return v;
+    }
+    return eskiTemizle2(v);
+};
+
+const dbAc = () => new Promise((ok, hata) => {
+    const r = indexedDB.open('plankoordinat_dosyalar', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('f');
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => hata(r.error);
+});
+const dbIs = async (mod, fn) => {
+    const db = await dbAc();
+    return new Promise((ok, hata) => {
+        const tx = db.transaction('f', mod);
+        const rq = fn(tx.objectStore('f'));
+        tx.oncomplete = () => ok(rq && rq.result);
+        tx.onerror = () => hata(tx.error);
+    });
+};
+
+function el(etiket, sinif, metin) {
+    const e = document.createElement(etiket);
+    if (sinif) e.className = sinif;
+    if (metin !== undefined) e.textContent = metin;
+    return e;
+}
+const boyutYaz = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+const GIRDI = 'text-xs bg-white dark:bg-black text-slate-800 dark:text-neutral-100 border border-slate-300 dark:border-neutral-800 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500';
+const DUGME = 'px-3 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl cursor-pointer';
+const SIL = 'px-2 py-1 text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-lg cursor-pointer';
+
+let kaynakPenceresi = null;
+function kaynakKapat() { if (kaynakPenceresi) { kaynakPenceresi.remove(); kaynakPenceresi = null; } }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') kaynakKapat(); });
+
+function kaynakAc(id) {
+    const it = state.busyItems.find(b => b.id === id);
+    if (!it) return;
+    it.kaynaklar = it.kaynaklar || [];
+    kaynakKapat();
+
+    const arka = el('div', 'fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4');
+    arka.onclick = e => { if (e.target === arka) kaynakKapat(); };
+    const kutu = el('div', 'bg-white dark:bg-black border border-slate-200 dark:border-neutral-800 rounded-2xl w-full max-w-md max-h-[85vh] overflow-y-auto p-5 shadow-2xl space-y-4 text-slate-800 dark:text-neutral-100');
+    arka.appendChild(kutu);
+    kaynakPenceresi = arka;
+    document.body.appendChild(arka);
+
+    async function ciz() {
+        kutu.textContent = '';
+        const ust = el('div', 'flex items-start justify-between gap-3');
+        const bas = el('div');
+        bas.append(el('div', 'text-base font-bold', it.title), el('div', 'text-[11px] text-slate-500 dark:text-neutral-400', `Ders kaynakları • ${it.startTime}-${it.endTime}`));
+        const x = el('button', 'text-slate-400 hover:text-slate-700 dark:hover:text-white text-lg leading-none cursor-pointer', '✕');
+        x.onclick = kaynakKapat;
+        ust.append(bas, x);
+        kutu.appendChild(ust);
+
+        kutu.appendChild(el('div', 'text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400', '🔗 Linkler'));
+        const linkler = it.kaynaklar.filter(k => k.tip === 'link');
+        if (!linkler.length) kutu.appendChild(el('div', 'text-xs text-slate-400 dark:text-neutral-500', 'Henüz link yok.'));
+        linkler.forEach(k => {
+            const satir = el('div', 'flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800');
+            const a = el('a', 'text-xs font-semibold text-indigo-600 dark:text-indigo-400 truncate hover:underline', k.ad || k.url);
+            a.href = k.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+            const sil = el('button', SIL, 'Sil');
+            sil.onclick = () => { it.kaynaklar = it.kaynaklar.filter(x => x !== k); saveState(); ciz(); };
+            satir.append(a, sil);
+            kutu.appendChild(satir);
+        });
+        const lf = el('div', 'flex gap-2');
+        const ad = el('input', GIRDI + ' w-1/3'); ad.placeholder = 'Ad (isteğe bağlı)';
+        const url = el('input', GIRDI + ' flex-1 min-w-0'); url.placeholder = 'https://...';
+        const ekle = el('button', DUGME, 'Ekle');
+        ekle.onclick = () => {
+            let u = url.value.trim();
+            if (!u) return;
+            if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+            try { new URL(u); } catch (e) { showNotification('Geçerli bir link gir.', 'warning'); return; }
+            it.kaynaklar.push({ id: 'k_' + Date.now(), tip: 'link', ad: ad.value.trim(), url: u });
+            saveState(); ciz();
+        };
+        lf.append(ad, url, ekle);
+        kutu.appendChild(lf);
+
+        kutu.appendChild(el('div', 'text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400 pt-2', '📎 Dosyalar'));
+        const dosyalar = it.kaynaklar.filter(k => k.tip === 'dosya');
+        if (!dosyalar.length) kutu.appendChild(el('div', 'text-xs text-slate-400 dark:text-neutral-500', 'Henüz dosya yok.'));
+        dosyalar.forEach(k => {
+            const satir = el('div', 'flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 dark:bg-neutral-950 border border-slate-200 dark:border-neutral-800');
+            const ac = el('button', 'text-xs font-semibold text-indigo-600 dark:text-indigo-400 truncate text-left hover:underline cursor-pointer', `${k.ad} (${boyutYaz(k.boyut)})`);
+            ac.onclick = async () => {
+                const blob = await dbIs('readonly', s => s.get(k.id)).catch(() => null);
+                if (!blob) { showNotification('Bu dosya bu cihazda yok (yedekle yalnızca linkler taşınır).', 'warning'); return; }
+                const a = el('a'); a.href = URL.createObjectURL(blob); a.target = '_blank'; a.rel = 'noopener'; a.download = k.ad;
+                if (/pdf|image|text/.test(blob.type)) a.removeAttribute('download');
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+            };
+            const sil = el('button', SIL, 'Sil');
+            sil.onclick = async () => {
+                await dbIs('readwrite', s => s.delete(k.id)).catch(() => {});
+                it.kaynaklar = it.kaynaklar.filter(x => x !== k); saveState(); ciz();
+            };
+            satir.append(ac, sil);
+            kutu.appendChild(satir);
+        });
+        const secici = el('input', 'text-xs text-slate-600 dark:text-neutral-300 w-full'); secici.type = 'file'; secici.multiple = true;
+        secici.onchange = async () => {
+            for (const f of secici.files) {
+                const kid = 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+                try {
+                    await dbIs('readwrite', s => s.put(f, kid));
+                    it.kaynaklar.push({ id: kid, tip: 'dosya', ad: f.name, boyut: f.size });
+                } catch (e) { showNotification(`"${f.name}" kaydedilemedi (depolama dolu olabilir).`, 'error'); }
+            }
+            saveState(); ciz();
+        };
+        kutu.appendChild(secici);
+        kutu.appendChild(el('div', 'text-[11px] text-slate-400 dark:text-neutral-500', 'Dosyalar yalnızca bu tarayıcıda saklanır; Yedekle butonu linkleri taşır, dosyaları taşımaz.'));
+    }
+    ciz();
+}
+
+const eskiCiz = renderCalendarTimeline;
+renderCalendarTimeline = function () {
+    eskiCiz();
+    document.querySelectorAll('#calendar-timeline [title]').forEach(e => {
+        const it = state.busyItems.find(b => e.title === `${b.title} (${b.startTime} - ${b.endTime})`);
+        if (it && e.className.includes('absolute')) { e.dataset.bid = it.id; e.style.cursor = 'pointer'; }
+    });
+};
+document.addEventListener('click', e => {
+    const k = e.target.closest('[data-bid]');
+    if (k) kaynakAc(k.dataset.bid);
+}, true);
+
+const eskiListe = renderBusyList;
+renderBusyList = function () {
+    eskiListe();
+    const satirlar = document.getElementById('busy-list').children;
+    state.busyItems.forEach((it, i) => {
+        const satir = satirlar[i];
+        if (!satir || !satir.lastElementChild) return;
+        const n = (it.kaynaklar || []).length;
+        const b = el('button', 'px-1.5 py-1 text-[11px] font-semibold hover:bg-white/60 dark:hover:bg-neutral-900 rounded-lg shrink-0 cursor-pointer', '📎' + (n ? ' ' + n : ''));
+        b.title = 'Link ve dosyalar';
+        b.onclick = () => kaynakAc(it.id);
+        satir.insertBefore(b, satir.lastElementChild);
+    });
+};
+
+const eskiSil2 = removeBusyItem;
+removeBusyItem = function (id) {
+    const it = state.busyItems.find(b => b.id === id);
+    ((it && it.kaynaklar) || []).filter(k => k.tip === 'dosya').forEach(k => dbIs('readwrite', s => s.delete(k.id)).catch(() => {}));
+    eskiSil2(id);
+};
+</script>
 </body>
 </html>

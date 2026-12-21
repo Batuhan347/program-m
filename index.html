@@ -2311,5 +2311,35 @@ renderTopicList = function () {
     });
 };
 </script>
+    <script>
+// --- Görev bloğuna tıklayınca bağlı dersin kaynakları açılır; daireye tıklayınca tamamlandı ---
+const eskiCiz3 = renderCalendarTimeline;
+renderCalendarTimeline = function () {
+    eskiCiz3();
+    document.querySelectorAll('#calendar-timeline [onclick^="toggleBlockComplete"]').forEach(e => {
+        const sb = state.scheduledBlocks.find(b => b.id === e.getAttribute('onclick').split("'")[1]);
+        const t = sb && state.topics.find(x => x.id === sb.topicId);
+        if (!t || !state.busyItems.some(b => b.id === t.examId)) return;
+        e.dataset.kaynak = t.examId;
+        e.title = `${sb.topicName} — kaynaklar için tıkla, daireye tıklayınca tamamlandı`;
+        const daire = e.querySelector('span.rounded-full');
+        if (daire) { daire.dataset.daire = '1'; daire.style.width = daire.style.height = '20px'; }
+    });
+};
+document.addEventListener('click', e => {
+    const blok = e.target.closest('[data-kaynak]');
+    if (!blok || e.target.closest('[data-daire]')) return;
+    e.stopPropagation();
+    e.preventDefault();
+    kaynakAc(blok.dataset.kaynak);
+}, true);
+
+const yazilar = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+for (let n; (n = yazilar.nextNode());) {
+    if (n.nodeValue.includes('Kutuya tıkla: tamamlandı'))
+        n.nodeValue = n.nodeValue.replace('Kutuya tıkla: tamamlandı', 'Kutuya tıkla: kaynaklar • Daireye tıkla: tamamlandı');
+}
+renderCalendarTimeline();
+</script>
 </body>
 </html>

@@ -2211,5 +2211,105 @@ removeBusyItem = function (id) {
     eskiSil2(id);
 };
 </script>
+    <script>
+// --- Görevlere sabit başlangıç / bitiş saati ---
+const gBas = el('input', GIRDI + ' w-full dark:[color-scheme:dark]'); gBas.type = 'time';
+const gBit = el('input', GIRDI + ' w-full dark:[color-scheme:dark]'); gBit.type = 'time';
+(function () {
+    const blok = el('div', 'space-y-1');
+    const izgara = el('div', 'grid grid-cols-2 gap-2');
+    const a = el('label'); a.append(el('div', 'text-[11px] font-semibold text-slate-600 dark:text-neutral-300 mb-1', 'Başlangıç (isteğe bağlı)'), gBas);
+    const b = el('label'); b.append(el('div', 'text-[11px] font-semibold text-slate-600 dark:text-neutral-300 mb-1', 'Bitiş (isteğe bağlı)'), gBit);
+    izgara.append(a, b);
+    blok.append(izgara, el('div', 'text-[11px] text-slate-400 dark:text-neutral-500', 'Doldurursan görev tam bu saatte yerleşir ve süre otomatik hesaplanır. Boş bırakırsan sistem boş saat bulur.'));
+    const f = document.getElementById('topic-form');
+    f.insertBefore(blok, f.querySelector('button[type=submit]'));
+})();
+
+const eskiEkle = addTopicItem;
+addTopicItem = function (e) {
+    const b = gBas.value, s = gBit.value;
+    if (b || s) {
+        if (!(b && s) || timeToMinutes(s) <= timeToMinutes(b)) {
+            e.preventDefault();
+            showNotification('Başlangıç ve bitişi birlikte gir; bitiş başlangıçtan sonra olmalı.', 'warning');
+            return;
+        }
+    }
+    const onceki = state.topics.length;
+    eskiEkle(e);
+    if (b && s && state.topics.length > onceki) {
+        const t = state.topics[state.topics.length - 1];
+        t.fixedStart = b; t.fixedEnd = s;
+        t.hours = (timeToMinutes(s) - timeToMinutes(b)) / 60;
+        gBas.value = ''; gBit.value = '';
+        rebuildScheduleFromAssignments(Boolean(t.assignedDate));
+        syncUIWithState();
+    }
+};
+
+rebuildScheduleFromAssignments = function (notify = true) {
+    isaretleriAktar();
+    state.scheduledBlocks = state.scheduledBlocks.filter(b => {
+        const t = state.topics.find(x => x.id === b.topicId);
+        return t && (b.completed || (b.date === t.assignedDate && basladiMi(b)));
+    });
+    const agirlik = { high: 1, medium: 2, low: 3 };
+    const sigmayan = [], cakisan = [];
+    state.topics
+        .filter(t => t.assignedDate)
+        .sort((a, b) => (!!b.fixedStart - !!a.fixedStart) || a.assignedDate.localeCompare(b.assignedDate) ||
+            (agirlik[a.priority] || 2) - (agirlik[b.priority] || 2))
+        .forEach(t => {
+            if (t.fixedStart) {
+                if (state.scheduledBlocks.some(b => b.topicId === t.id && b.part === 1)) return;
+                if (t.assignedDate < getTodayStr()) { sigmayan.push(t); return; }
+                const bas = timeToMinutes(t.fixedStart), son = timeToMinutes(t.fixedEnd);
+                const kesisir = x => timeToMinutes(x.startTime) < son && timeToMinutes(x.endTime) > bas;
+                if (state.busyItems.some(b => isBusyOnDate(b, t.assignedDate) && kesisir(b)) ||
+                    state.scheduledBlocks.some(b => b.date === t.assignedDate && kesisir(b))) cakisan.push(t);
+                state.scheduledBlocks.push({
+                    id: `sb_${t.id}_1`, part: 1, topicId: t.id, examTitle: t.examTitle, topicName: t.name,
+                    date: t.assignedDate, startTime: t.fixedStart, endTime: t.fixedEnd,
+                    completed: t.doneParts.includes(1)
+                });
+                return;
+            }
+            const parcalar = parcalaraBol(Math.round(t.hours * 60));
+            parcalar.forEach((sure, i) => {
+                if (state.scheduledBlocks.some(b => b.topicId === t.id && b.part === i + 1)) return;
+                const bas = findSmartSlotOnDate(t.assignedDate, sure);
+                if (bas === null) { if (!sigmayan.includes(t)) sigmayan.push(t); return; }
+                state.scheduledBlocks.push({
+                    id: `sb_${t.id}_${i + 1}`, part: i + 1, topicId: t.id, examTitle: t.examTitle,
+                    topicName: parcalar.length > 1 ? `${t.name} (${i + 1}/${parcalar.length})` : t.name,
+                    date: t.assignedDate, startTime: minutesToTime(bas), endTime: minutesToTime(bas + sure),
+                    completed: t.doneParts.includes(i + 1)
+                });
+            });
+        });
+    saveState();
+    renderCalendarTimeline();
+    renderOverviewPage();
+    updateStats();
+    lucide.createIcons();
+    if (notify) {
+        if (cakisan.length) showNotification(`Saati başka bir kayıtla çakışıyor: ${cakisan.map(t => t.name).join(', ')}`, 'warning');
+        else if (sigmayan.length) showNotification(`Tam sığmayan görevler: ${sigmayan.map(t => t.name).join(', ')}`, 'warning');
+        else showNotification('Atanan görevler takvime yerleştirildi.', 'success');
+    }
+    return sigmayan;
+};
+
+const eskiGorevListesi = renderTopicList;
+renderTopicList = function () {
+    eskiGorevListesi();
+    document.querySelectorAll('#topic-list [onclick^="removeTopicItem"]').forEach(b => {
+        const t = state.topics.find(x => x.id === b.getAttribute('onclick').split("'")[1]);
+        const kart = b.closest('[draggable]');
+        if (t && t.fixedStart && kart) kart.appendChild(el('div', 'pl-6 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400', `🕒 ${t.fixedStart} – ${t.fixedEnd}`));
+    });
+};
+</script>
 </body>
 </html>

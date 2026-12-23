@@ -2475,5 +2475,85 @@ renderTopicList();
     };
 })();
 </script>
+    <script>
+// --- Görev bloklarının altına kısa açıklama (not), açılır pencereden düzenlenir ---
+let sonGorevId = null;
+document.addEventListener('pointerdown', e => {
+    const b = e.target.closest('[data-gorev]');
+    sonGorevId = b ? b.dataset.gorev : null;
+}, true);
+
+function notKutusu(t) {
+    const kutu = el('div', 'space-y-1');
+    kutu.dataset.not = '1';
+    kutu.appendChild(el('div', 'text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400', '📝 Görev notu: ' + t.name));
+    const ta = el('textarea', GIRDI + ' w-full');
+    ta.rows = 2; ta.maxLength = 120;
+    ta.placeholder = 'Takvimde bloğun altında görünecek kısa açıklama';
+    ta.value = t.not || '';
+    let z;
+    ta.oninput = () => {
+        t.not = ta.value;
+        clearTimeout(z);
+        z = setTimeout(() => { saveState(); renderCalendarTimeline(); }, 400);
+    };
+    kutu.appendChild(ta);
+    return kutu;
+}
+
+const eskiKaynakAc2 = kaynakAc;
+kaynakAc = function (id) {
+    const gid = sonGorevId;
+    sonGorevId = null;
+    eskiKaynakAc2(id);
+    const t = gid && state.topics.find(x => x.id === gid);
+    if (!t || !kaynakPenceresi) return;
+    const kutu = kaynakPenceresi.firstChild;
+    const ekle = () => {
+        if (kutu.firstChild && !kutu.querySelector('[data-not]')) kutu.insertBefore(notKutusu(t), kutu.children[1] || null);
+    };
+    ekle();
+    new MutationObserver(ekle).observe(kutu, { childList: true });
+};
+
+function notPenceresi(t) {
+    kaynakKapat();
+    const arka = el('div', 'fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4');
+    arka.onclick = e => { if (e.target === arka) kaynakKapat(); };
+    const kutu = el('div', 'bg-white dark:bg-black border border-slate-200 dark:border-neutral-800 rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-3 text-slate-800 dark:text-neutral-100');
+    const ust = el('div', 'flex items-start justify-between gap-3');
+    const x = el('button', 'text-slate-400 hover:text-slate-700 dark:hover:text-white text-lg leading-none cursor-pointer', '✕');
+    x.onclick = kaynakKapat;
+    ust.append(el('div', 'text-base font-bold', t.name), x);
+    kutu.append(ust, notKutusu(t));
+    arka.appendChild(kutu);
+    kaynakPenceresi = arka;
+    document.body.appendChild(arka);
+}
+document.addEventListener('click', e => {
+    const blok = e.target.closest('[data-gorev]');
+    if (!blok || blok.dataset.kaynak || e.target.closest('[data-daire]')) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const t = state.topics.find(x => x.id === blok.dataset.gorev);
+    if (t) notPenceresi(t);
+}, true);
+
+const eskiCiz5 = renderCalendarTimeline;
+renderCalendarTimeline = function () {
+    eskiCiz5();
+    document.querySelectorAll('#calendar-timeline [onclick^="toggleBlockComplete"]').forEach(e => {
+        const sb = state.scheduledBlocks.find(b => b.id === e.getAttribute('onclick').split("'")[1]);
+        const t = sb && state.topics.find(x => x.id === sb.topicId);
+        if (!t) return;
+        e.dataset.gorev = t.id;
+        const daire = e.querySelector('span.rounded-full');
+        if (daire) { daire.dataset.daire = '1'; daire.style.width = daire.style.height = '20px'; }
+        if (!e.dataset.kaynak) e.title = `${sb.topicName} — not için tıkla, daireye tıklayınca tamamlandı`;
+        if (t.not) e.appendChild(el('div', 'text-[10px] leading-tight mt-0.5 opacity-90 break-words', t.not));
+    });
+};
+renderCalendarTimeline();
+</script>
 </body>
 </html>

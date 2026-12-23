@@ -2341,5 +2341,79 @@ for (let n; (n = yazilar.nextNode());) {
 }
 renderCalendarTimeline();
 </script>
+    <script>
+// --- Derse / göreve göre renkli bloklar ---
+const RENKLER = {
+    mavi: ['rgba(30,58,138,.5)', '#60a5fa', '#dbeafe', '#dbeafe', '#3b82f6', '#1e3a8a'],
+    turuncu: ['rgba(124,45,18,.5)', '#fb923c', '#ffedd5', '#ffedd5', '#f97316', '#7c2d12'],
+    yesil: ['rgba(20,83,45,.5)', '#4ade80', '#dcfce7', '#dcfce7', '#22c55e', '#14532d'],
+    mor: ['rgba(88,28,135,.5)', '#c084fc', '#f3e8ff', '#f3e8ff', '#a855f7', '#581c87'],
+    pembe: ['rgba(131,24,67,.5)', '#f472b6', '#fce7f3', '#fce7f3', '#ec4899', '#831843'],
+    camgobegi: ['rgba(22,78,99,.5)', '#22d3ee', '#cffafe', '#cffafe', '#06b6d4', '#164e63'],
+    sari: ['rgba(113,63,18,.5)', '#facc15', '#fef9c3', '#fef9c3', '#eab308', '#713f12'],
+    kirmizi: ['rgba(127,29,29,.5)', '#f87171', '#fee2e2', '#fee2e2', '#ef4444', '#7f1d1d']
+};
+document.head.appendChild(Object.assign(document.createElement('style'), {
+    textContent: Object.entries(RENKLER).map(([a, [kb, kk, ky, ab, ak, ay]]) =>
+        `.rk-${a}{background-color:${ab}!important;border-color:${ak}!important;color:${ay}!important}` +
+        `html.dark .rk-${a}{background-color:${kb}!important;border-color:${kk}!important;color:${ky}!important}`
+    ).join('') + '.rk-bitti{opacity:.55!important}'
+}));
+
+function renkAdi(t) {
+    if (t.renk && RENKLER[t.renk]) return t.renk;
+    state.renkler = state.renkler || {};
+    const anahtar = t.examId && t.examId !== 'general' ? t.examId : 'g_' + t.id;
+    if (!state.renkler[anahtar]) {
+        const kullanilan = Object.values(state.renkler), adlar = Object.keys(RENKLER);
+        state.renkler[anahtar] = adlar.find(a => !kullanilan.includes(a)) || adlar[kullanilan.length % adlar.length];
+    }
+    return state.renkler[anahtar];
+}
+
+const eskiCiz4 = renderCalendarTimeline;
+renderCalendarTimeline = function () {
+    const once = JSON.stringify(state.renkler || {});
+    state.topics.forEach(renkAdi);
+    if (JSON.stringify(state.renkler || {}) !== once) saveState();
+    eskiCiz4();
+    document.querySelectorAll('#calendar-timeline [onclick^="toggleBlockComplete"]').forEach(e => {
+        const sb = state.scheduledBlocks.find(b => b.id === e.getAttribute('onclick').split("'")[1]);
+        const t = sb && state.topics.find(x => x.id === sb.topicId);
+        if (!t) return;
+        e.classList.add('rk-' + renkAdi(t));
+        if (sb.completed) e.classList.add('rk-bitti');
+    });
+};
+
+const eskiGorevListesi2 = renderTopicList;
+renderTopicList = function () {
+    eskiGorevListesi2();
+    document.querySelectorAll('#topic-list [onclick^="removeTopicItem"]').forEach(b => {
+        const t = state.topics.find(x => x.id === b.getAttribute('onclick').split("'")[1]);
+        const kart = b.closest('[draggable]');
+        if (!t || !kart) return;
+        const sira = el('div', 'flex items-center gap-1.5 pl-6 pt-1');
+        const secili = renkAdi(t);
+        Object.entries(RENKLER).forEach(([ad, r]) => {
+            const d = el('button', 'w-4 h-4 rounded-full cursor-pointer');
+            d.type = 'button';
+            d.title = ad;
+            d.style.cssText = `background:${r[1]};outline:${ad === secili ? '2px solid #fff' : 'none'};outline-offset:1px`;
+            d.onclick = () => { t.renk = ad; saveState(); renderCalendarTimeline(); renderTopicList(); };
+            sira.appendChild(d);
+        });
+        if (t.renk) {
+            const sifirla = el('button', 'text-[10px] font-semibold text-slate-500 dark:text-neutral-400 hover:underline cursor-pointer', 'otomatik');
+            sifirla.type = 'button';
+            sifirla.onclick = () => { delete t.renk; saveState(); renderCalendarTimeline(); renderTopicList(); };
+            sira.appendChild(sifirla);
+        }
+        kart.appendChild(sira);
+    });
+};
+renderCalendarTimeline();
+renderTopicList();
+</script>
 </body>
 </html>

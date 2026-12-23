@@ -2415,5 +2415,65 @@ renderTopicList = function () {
 renderCalendarTimeline();
 renderTopicList();
 </script>
+    <script>
+// --- Sol panel: aç/kapat düğmesi ve sürükleyerek genişlik ayarı ---
+(function () {
+    const panel = document.querySelector('#page-calendar > aside');
+    const baslik = document.querySelector('#page-calendar main h2');
+    if (!panel || !baslik) return;
+
+    const oku = (k, v) => { try { return localStorage.getItem(k) ?? v; } catch (e) { return v; } };
+    const yaz = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+    document.head.appendChild(Object.assign(document.createElement('style'), {
+        textContent: `
+        @media (min-width:1024px){
+            #page-calendar > aside{width:var(--panel-w,400px)!important;position:relative;transition:width .2s ease}
+            #page-calendar > aside.panel-kapali{width:0!important;border-right-width:0!important}
+            body.panel-suruklenir #page-calendar > aside{transition:none}
+        }
+        @media (max-width:1023px){ #page-calendar > aside.panel-kapali{display:none} }`
+    }));
+
+    const genislik = Math.min(700, Math.max(280, Number(oku('plankoordinat_panel_w', 400)) || 400));
+    document.documentElement.style.setProperty('--panel-w', genislik + 'px');
+    if (oku('plankoordinat_panel_kapali', '0') === '1') panel.classList.add('panel-kapali');
+
+    const dugme = document.createElement('button');
+    dugme.type = 'button';
+    dugme.className = 'p-2 rounded-xl text-slate-600 dark:text-neutral-300 hover:bg-slate-100 dark:hover:bg-neutral-900 border border-slate-200 dark:border-neutral-800 cursor-pointer shrink-0';
+    dugme.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>';
+    const guncelle = () => {
+        const kapali = panel.classList.contains('panel-kapali');
+        dugme.title = kapali ? 'Kenar çubuğunu aç' : 'Kenar çubuğunu kapat';
+        yaz('plankoordinat_panel_kapali', kapali ? '1' : '0');
+    };
+    dugme.onclick = () => { panel.classList.toggle('panel-kapali'); guncelle(); };
+    baslik.parentElement.insertBefore(dugme, baslik);
+    guncelle();
+
+    const tutamac = document.createElement('div');
+    tutamac.className = 'hidden lg:block absolute top-0 right-0 h-full w-1.5 cursor-col-resize hover:bg-indigo-500/50 z-20';
+    tutamac.title = 'Sürükle: genişlik • Çift tık: sıfırla';
+    panel.appendChild(tutamac);
+    tutamac.onpointerdown = e => {
+        tutamac.setPointerCapture(e.pointerId);
+        document.body.classList.add('panel-suruklenir');
+        tutamac.onpointermove = ev => {
+            const w = Math.min(700, Math.max(280, ev.clientX - panel.getBoundingClientRect().left));
+            document.documentElement.style.setProperty('--panel-w', w + 'px');
+        };
+        tutamac.onpointerup = () => {
+            tutamac.onpointermove = tutamac.onpointerup = null;
+            document.body.classList.remove('panel-suruklenir');
+            yaz('plankoordinat_panel_w', parseInt(getComputedStyle(document.documentElement).getPropertyValue('--panel-w')));
+        };
+    };
+    tutamac.ondblclick = () => {
+        document.documentElement.style.setProperty('--panel-w', '400px');
+        yaz('plankoordinat_panel_w', 400);
+    };
+})();
+</script>
 </body>
 </html>
